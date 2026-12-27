@@ -4,9 +4,9 @@
 
 **A free mod for Red Dead Redemption 1 on PC that puts treasures, hideouts, Strangers, outfit pieces and places on your map.**
 
-> **Beta, version 0.9.7.** Being tested in the game right now.
-> - **Seen working in the normal game:** the markers, their colours, the view when zoomed all the way out, and the controller filter with the map closed.
-> - **New and not confirmed yet:** the extra page in the map's filter list, the labels that say what to do, and the shorter legend.
+> **Beta, version 0.9.8.** Being tested in the game right now.
+> - **Seen working in the normal game:** the markers, their colours, the view when zoomed all the way out, the controller filter, and the extra page in the map's filter list.
+> - **New and not confirmed yet:** places and hideouts that go away by themselves, the "more below" hint in the filter list, and the shorter legend.
 > - **Not tested yet:** Undead Nightmare.
 >
 > Back up your saves, and please report what you find.
@@ -42,7 +42,10 @@ Adds icons to the game's own map and minimap.
   - **Stranger:** when you finish the first part. After that the game itself shows you where to go.
   - **Outfit piece:** when you have every piece from that place.
   - **Wanted poster:** when the board is empty. It comes back later.
-- Hideouts, graveyards and places have nothing to pick up, so they stay until you clear them.
+  - **Place:** when the game counts it as discovered. Places you found before installing the mod are left out too. Towns in Undead Nightmare go away when you get there.
+  - **Gang hideout:** while the game counts it as cleared. It comes back when the gang does.
+- Graveyards in Undead Nightmare stay until you clear the marker.
+- A treasure you dug up before installing the mod still shows. Clear it once with F10.
 - You can also clear the nearest marker by hand, and bring it back.
 
 ## Install
@@ -64,7 +67,7 @@ Then start the game as usual.
 | Clear the nearest marker | F10 | - |
 | Bring back the last cleared marker | F11 | - |
 
-**The filter list:** open the map, show the filter, and move past the last row. A second page opens with treasures, hideouts, Strangers, places, outfit pieces, wanted posters and a switch for all of them. Move past either end to go back. The mod only adds this page to the version of the game it knows, and leaves the list alone otherwise.
+**The filter list:** open the map, show the filter, and move past the last row, the one that says "more below". A second page opens with treasures, hideouts, Strangers, places, outfit pieces, wanted posters and a switch for all of them. Move past either end to go back. The mod only adds this page to the version of the game it knows, and leaves the list alone otherwise.
 
 **The filter steps** go in this order: everything, treasures, hideouts, Strangers, places, outfit pieces, wanted posters, off.
 
@@ -75,7 +78,7 @@ The settings are in `MapMarkers.ini`, next to `RDR.exe`. Close the game, open th
 | Setting | What it does |
 |---|---|
 | `Shown` | What is shown, added together: 1 treasures, 2 hideouts or graveyards, 4 Strangers, 8 places or towns, 16 outfit pieces, 32 wanted posters (63 = everything) |
-| `ClearVisited` | 1 = places go away when you have been there and hideouts after three minutes there, 0 = they stay |
+| `ClearVisited` | 1 = places you have discovered and hideouts you have cleared go away, 0 = they stay |
 | `ControllerFilter` | 1 = clicking both sticks changes the filter, 0 = it doesn't |
 | `KeyFilter`, `KeyFound`, `KeyUndo` | The keys, as Windows key codes (120 = F9, 121 = F10, 122 = F11) |
 | `MinimapRange` | How close you have to be, in metres, before a marker also shows on the minimap |
@@ -100,7 +103,7 @@ The game only offers them as the story goes on, and so does the mod. Set `HideLo
 The ones with a fixed place are. Some pieces come from bounties, from gang attacks on the road, from hideouts or from Stranger missions. Expert Hunter, Savvy Merchant and other outfits that you earn by doing things have no place to mark.
 
 **When does a gang hideout marker go away?**
-When you clear it with F10. A hideout may be quiet until the story mission that opens it. With `ClearVisited=1` it goes away after about three minutes there.
+While the game counts it as cleared. It comes back when the gang does. A hideout may be quiet until the story mission that opens it.
 
 **There is nothing at an outfit marker.**
 Many pieces are a reward, not an object. The label says what to do, such as winning at horseshoes or doing a job there.

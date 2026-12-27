@@ -13,6 +13,7 @@ struct Marker {
     bool snapped = false, hold = false;  // hold: brought back by hand, so leave the area first before it can clear again
     int task = -1;                       // strangers: number in the game's own list of tasks, -1 if not found
     bool open = true, done = false;      // strangers and outfits: unlocked / finished, as the game itself sees it
+    int region = -1;                     // places and hideouts: number in the game's own list of places
     bool seen = false; uint64_t told = 0;
  int vis = -1; std::string label; };
 static Marker g_Markers[] = {
@@ -49,7 +50,7 @@ static const Piece kPieces[] = {
 };
 static std::set<std::string> g_Found; static std::vector<std::string> g_Order;
 static std::atomic<int> g_Mask{ 63 };      // one bit per kind of marker, 1 = shown
-static bool g_ClearVisited = false; static int g_Filter = 0; static bool g_Undead = false; static float g_HudRange = 250; static int g_Shown = -1; static bool g_HideLocked = true; static int g_Group = 7;
+static bool g_ClearVisited = true; static int g_Filter = 0; static bool g_Undead = false; static float g_HudRange = 250; static int g_Shown = -1; static bool g_HideLocked = true; static int g_Group = 7;
 
 static std::string Id(const Marker& m) { return std::string(m.undead ? "U" : "N") + std::to_string((int)m.kind) + ":" + m.name; }
 static BlipIcon Icon(Kind k) { return k == Treasure ? BLIP_CHEST : k == Hideout ? BLIP_SKULL : k == Stranger ? BLIP_QUESTION_MARK : k == Outfit ? BLIP_SCRAP : k == Poster ? BLIP_MOST_WANTED : BLIP_WHITE; }
@@ -91,9 +92,8 @@ static bool Reached(Marker& m, Actor me, float d, uint64_t dt) {
         m.inside += dt; return m.inside >= 1500;
     }
     if (m.kind == Stranger || m.kind == Outfit || m.kind == Poster) return false;                             // the game itself says when these are done
-    if (!g_ClearVisited) return false;                                                         // nothing to pick up there, so the marker stays
-    m.inside += dt;
-    return m.inside >= (m.kind == Place ? 1500u : 180000u);
+    if (!g_ClearVisited || m.kind == Hideout || m.region >= 0) return false;                   // the game itself says when these are done
+    m.inside += dt; return m.inside >= 1500;                                                   // towns in Undead Nightmare: being there is enough
 }
 
 // When the real treasure spot is loaded nearby, move its marker exactly onto it.
@@ -184,6 +184,27 @@ static void FindFits(Actor me) {
     if (Peek(at + 32, &x) && Peek(at + 5 * 72 + 32, &y) && !strncmp(x, "cowboy", 6) && !strncmp(y, "rustler", 7)) { g_Fits = at; Log("outfit list found"); }
     if (g_Fits) for (int i = 2; i < 10; i++) { int got = 0, st = 0; Peek(FitAt(i) + 4, &got); Peek(FitAt(i) + 8, &st); Log("  outfit %d: pieces %d, status %d", i, got, st); }
     else if (!told) { told = true; Log("outfit list not recognised, so all outfit markers stay until cleared by hand"); }
+}
+// The game's own list of places: a set of switches each (4096 = discovered, 2048 = the gang there is gone for now), and a three-letter name.
+struct Region { const char *name, *code; };
+static const Region kRegions[] = { { "Aurora Basin", "aur" }, { "The Old Bacchus Place", "bac" }, { "Barranca", "bar" }, { "Riley's Charge", "bat" }, { "Bearclaw Camp", "bcc" }, { "Benedict Pass", "bep" }, { "Brittlebush Trawl", "brb" }, { "Broken Tree", "brk" }, { "Butter Bridge", "but" }, { "Campo Mirada", "mir" }, { "Coot's Chapel", "coo" }, { "Critchley's Ranch", "cri" }, { "Cueva Seca", "cue" }, { "Del Lobo Rock", "dlr" }, { "Dixon Crossing", "dix" }, { "Greenhollow", "grn" }, { "Hamlin's Passing", "ham" }, { "The Hanging Rock", "han" }, { "Hendidura Grande", "hnd" }, { "Laguna Borrego", "lag" }, { "Lake Don Julio", "ldj" }, { "Montana Ford", "mtf" }, { "Mason's Bridge", "msb" }, { "Mercer Station", "mcr" }, { "Mescalero", "mes" }, { "Odd Fellow's Rest", "odd" }, { "Plata Grande", "plt" }, { "Pleasance House", "ple" }, { "Primera Quebrada", "pri" }, { "Puerto Cuchillo", "pch" }, { "Rancho Polvo", "rnp" }, { "Rio del Toro", "tro" }, { "Roca de Madera", "roc" }, { "The Scratching Post", "scr" }, { "Sepulcro", "sep" }, { "Sidewinder Gulch", "sid" }, { "Silent Stead", "sil" }, { "Solomon's Folly", "sol" }, { "Stillwater Creek", "stl" }, { "Tanner's Reach", "tnr" }, { "Tanner's Span", "tns" }, { "Two Crows", "tcr" }, { "Venter's Place", "ven" }, { "Warthington Ranch", "war" }, { "Wreck of the Serendipity", "ser" }, { "Nekoti Rock", "nek" }, { "Agave Viejo", "agv" }, { "Ojo del Diablo", "dia" }, { "Crooked Toes", "crk" }, { "Ramita de la Baya", "ram" }, { "Frontera Bridge", "frb" }, { "Beecher's Hope", "beh" }, { "Fort Mercer", "fom" }, { "Gaptooth Breach", "gap" }, { "Pike's Basin", "pik" }, { "Twin Rocks", "twr" }, { "Tumbleweed", "tum" }, { "Nosalida", "nos" }, { "Tesoro Azul", "tes" } };
+static uintptr_t g_Regions = 0;
+static void FindRegions(Actor me) {
+    static uint64_t next = 0; uint64_t now = GetTickCount64(); if (now < next || !FindVars(me)) return; next = now + 1000;
+    if (g_Regions) { bool all = true; for (Marker& m : g_Markers) if (!m.undead && (m.kind == Place || m.kind == Hideout) && m.region == -1) all = false; if (all) return; }
+    static bool told = false; uintptr_t sw = g_Vars + 43791 * 4ull, list = g_Vars + 44085 * 4ull; int a = 0, b = 0; char x[4] = {};
+    if (!Peek(sw, &a) || !Peek(list, &b) || a != 146 || b != 146 || !Peek(list + 8 + 5 * 72 + 32, &x) || strncmp(x, "cho", 3)) { if (!told) { told = true; Log("list of places not recognised"); } return; }
+    g_Regions = sw + 8; int found = 0;
+    for (Marker& m : g_Markers) {
+        if (m.undead || (m.kind != Place && m.kind != Hideout)) continue;
+        m.region = -2; for (const Region& q : kRegions) if (!strcmp(q.name, m.name)) for (int i = 0; i < 146; i++) { char c[4] = {}; if (Peek(list + 8 + i * 72ull + 32, &c) && !strncmp(c, q.code, 4)) { m.region = i; found++; break; } }
+        if (m.region < 0) Log("no place found for '%s'", m.name);
+    }
+    Log("list of places found: %d matched", found);
+}
+static void UpdateRegion(Marker& m) {
+    int f = 0; if (!g_ClearVisited || m.region < 0 || !Peek(g_Regions + m.region * 8ull, &f)) return;
+    SetState(m, (f & (m.kind == Place ? 4096 : 2048)) != 0, m.open);
 }
 // Mexico and West Elizabeth count as open once the game offers, or you have finished, any of their Stranger missions.
 static bool RegionOpen(bool mexico) {
@@ -318,14 +339,14 @@ static void Tick() {
         g_Undead = u; g_Shown = -1; known = true; g_HaveTasks = false; FindVars(me); Log("mode: %s (flags %d)", u ? "Undead Nightmare" : "normal", GameFlags());
     }
     Vector3 p = ACTOR::GET_POSITION(me); int shown = 0, failed = 0;
-    if (live) Snap(p); FindTasks(me); if (!g_Undead) FindFits(me);
+    if (live) Snap(p); FindTasks(me); if (!g_Undead) { FindFits(me); FindRegions(me); }
     g_JustDone.clear(); g_Undone = 0;
     for (Marker& m : g_Markers) {
         if (!Open(m)) { Drop(m); continue; }
         if (!live) m.seen = false;                                                        // still loading: take the state as it is, without a message
         float d = std::hypot(p.x - m.x, p.z - m.z);
         if (m.kind == Stranger) UpdateStranger(m); else if (m.kind == Outfit) UpdateOutfit(m, d); else if (m.kind == Poster) UpdatePoster(m, d, live);
-        else if (m.kind == Hideout && InMexico(m.name)) m.open = RegionOpen(true);
+        else if (!m.undead) { if (m.kind == Hideout && InMexico(m.name)) m.open = RegionOpen(true); if (m.kind == Hideout || m.kind == Place) UpdateRegion(m); }
         if (live && Reached(m, me, d, dt)) { Clear(m, "reached"); continue; }                     // counts even while the marker is filtered out
         if (!Avail(m)) { Drop(m); continue; }
         bool hud = d < (m.hud ? g_HudRange + 20 : g_HudRange);
@@ -357,11 +378,11 @@ static void NextFilter() { StepFilter(); Say(std::string("Map markers: ") + kFil
 // switches from a copy, so ours never touch the game's icons. All addresses are checked first; in another game version there is no second page.
 static struct {
     bool ready = false, ours = false; volatile unsigned char *sw = nullptr, *copy = nullptr; volatile int *row = nullptr, *rows = nullptr;
-    const char** names = nullptr; const char* theirs[7] = {}; const char* mine[7] = {}; int last = 0; char* legend = nullptr;
+    const char** names = nullptr; const char* theirs[7] = {}; const char* mine[7] = {}; int last = 0; char* legend = nullptr; std::string more; const char* moreKey = nullptr;
 } g_Menu;
 static const char* RowText(int i) {
-    static const char* const t[2][7] = { { "Treasures", "Gang hideouts", "Stranger missions", "Named places", "Outfit pieces", "Wanted posters", "All map markers" },
-                                         { "Treasures", "Graveyards", "Stranger missions", "Towns", "-", "-", "All map markers" } };
+    static const char* const t[2][7] = { { "Treasures", "Gang hideouts", "Stranger missions", "Named places", "Outfit pieces", "Wanted posters", "All markers (more below)" },
+                                         { "Treasures", "Graveyards", "Stranger missions", "Towns", "-", "-", "All markers (more below)" } };
     return t[g_Undead][i];
 }
 static bool Same(const void* p, const void* q, size_t n) { __try { return !memcmp(p, q, n); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
@@ -385,9 +406,10 @@ static void OpenMenu() {
     for (int i = 0; i < 7; i++) g.copy[i] = g.sw[i];
     char* q = (char*)((uintptr_t)(code + 4) & ~(uintptr_t)7); uint64_t v = *(uint64_t*)q; int to = (int)(copy - b) - 1; memcpy((char*)&v + (code + 4 - q), &to, 4);      // these four bytes lie inside one aligned block of eight
     if (!Patch(q, v)) { Log("filter list: could not change the game"); return; }
-    *g.rows = 8; g.last = *g.row; g.ready = true; Log("filter list: extra page ready");
+    const char* t = TryGetText(g.theirs[6]); if (t && *t && strlen(t) < 30) { g.more = std::string(t) + " (more below)"; int k = TakeSlot(g.more, 30); if (k) { g.moreKey = kSlots[k - 1].key; g.theirs[6] = g.moreKey; g.names[6] = g.moreKey; } }
+    Log("filter list: last row is '%s'", g.moreKey ? g.more.c_str() : "unchanged"); *g.rows = 8; g.last = *g.row; g.ready = true; Log("filter list: extra page ready");
 }
-static void KeepMenuTexts() { if (g_Menu.ready) for (int i = 0; i < 7; i++) if (!SameText(TryGetText(g_Menu.mine[i]), RowText(i))) PutText(g_Menu.mine[i], RowText(i)); }
+static void KeepMenuTexts() { if (g_Menu.moreKey && !SameText(TryGetText(g_Menu.moreKey), g_Menu.more.c_str())) PutText(g_Menu.moreKey, g_Menu.more.c_str()); if (g_Menu.ready) for (int i = 0; i < 7; i++) if (!SameText(TryGetText(g_Menu.mine[i]), RowText(i))) PutText(g_Menu.mine[i], RowText(i)); }
 static void ShowSwitches() { auto& g = g_Menu; for (int i = 0; i < 6; i++) g.sw[i] = g_Mask >> i & 1; g.sw[6] = g_Mask != 0; }
 static void PaintNow(const char* why) { int ok = 0, bad = 0; for (Marker& m : g_Markers) if (m.blip != -1) (Paint(m) ? ok : bad)++; Log("%s: shown %d, %d icons done, %d failed", why, g_Mask.load(), ok, bad); }
 static bool LegendOpen(char* p) { __try { char* o = *(char**)p; return o && o[0xC5B8] == 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
@@ -413,10 +435,10 @@ static void MenuTick(bool held) {                                               
 }
 static void FilterOnMap() { StepFilter(); if (g_Menu.ours) ShowSwitches(); PaintNow("both sticks with the map open"); }   // on the pad thread while the map is open
 static void Script() {
-    g_Name = "MapMarkers"; g_Mask = Cfg("Shown", 63) & 63; g_ClearVisited = Cfg("ClearVisited", 0) != 0; g_HudRange = (float)Cfg("MinimapRange", 250); g_HideLocked = Cfg("HideLocked", 1) != 0; g_Group = Cfg("MapGroup", 0) & 7;
+    g_Name = "MapMarkers"; g_Mask = Cfg("Shown", 63) & 63; g_ClearVisited = Cfg("ClearVisited", 1) != 0; g_HudRange = (float)Cfg("MinimapRange", 250); g_HideLocked = Cfg("HideLocked", 1) != 0; g_Group = Cfg("MapGroup", 0) & 7;
     int kF = Cfg("KeyFilter", VK_F9), kC = Cfg("KeyFound", VK_F10), kU = Cfg("KeyUndo", VK_F11), pad = Cfg("ControllerFilter", 1);
     std::ifstream f(File(".found.txt")); for (std::string s; std::getline(f, s);) if (s.size() > 3 && g_Found.insert(s).second) g_Order.push_back(s);
-    Log("--- MapMarkers 0.9.7 started, %d already found", (int)g_Order.size());
+    Log("--- MapMarkers 0.9.8 started, %d already found", (int)g_Order.size());
     g_PadTick = MenuTick; g_WhileHeld = FilterOnMap; g_HeldKey = kF;
     for (uint64_t next = 0, beat = GetTickCount64();;) {
         uint64_t t0 = GetTickCount64(); if (t0 - beat > 1500) Log("scripts were held back for %.1f s (paused %d)", (t0 - beat) / 1000.0, CORE::IS_GAME_PAUSED()); beat = t0; g_Beat = t0;
