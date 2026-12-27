@@ -1,6 +1,7 @@
 // Shared helpers for MapMarkers and HorseLoot.
 #pragma once
 #include <pch.h>
+#include <atomic>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -32,26 +33,46 @@ static std::string Low(std::string s) { for (char& c : s) c = (char)tolower((uns
 
 // Controller (any XInput pad, Steam Input included). Returns 1 for a short press of both sticks, 2 when they are held for 1.2 s.
 struct PadState { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; };
-static int BothSticks() {
+// A small thread of its own watches the controller, so a press also counts while the game holds scripts back (map or menu open).
+static std::atomic<int> g_Pad{ 0 }; static std::atomic<bool> g_PadSeen{ false }; static std::atomic<uint64_t> g_NativeDown{ 0 };
+static std::atomic<uint64_t> g_Beat{ 0 }; static std::atomic<int> g_HeldKey{ 0 }; static void (*g_WhileHeld)() = nullptr, (*g_PadTick)(bool held) = nullptr;   // called by the pad thread when the map is open and scripts stand still
+static bool Held(uint64_t now) { uint64_t b = g_Beat.load(); return g_WhileHeld && b && now > b + 500; }
+static DWORD WINAPI PadThread(LPVOID) {
     using Fn = DWORD(WINAPI*)(DWORD, PadState*);
-    static Fn get = [] { HMODULE m = LoadLibraryA("xinput1_4.dll"); return m ? (Fn)GetProcAddress(m, "XInputGetState") : nullptr; }();
-    static uint64_t since = 0, check[4] = {}; static bool heldSent = false;
-    if (!get || !Focused()) { since = 0; return 0; }
-    bool down = false; uint64_t now = GetTickCount64();
-    for (DWORD i = 0; i < 4; i++) {
-        if (now < check[i]) continue;
-        PadState s = {}; if (get(i, &s)) { check[i] = now + 3000; continue; }   // empty slot: look again in 3 s
-        if ((s.buttons & 0xC0) == 0xC0) down = true;
+    HMODULE lib = LoadLibraryA("xinput1_4.dll"); Fn get = lib ? (Fn)GetProcAddress(lib, "XInputGetState") : nullptr;
+    uint64_t since = 0, check[4] = {}, lastDown = 0; bool held = false, keyWas = false;
+    for (;; Sleep(g_PadTick ? 4 : 10)) {
+        uint64_t now = GetTickCount64(); if (g_PadTick) g_PadTick(Held(now)); bool down = now - g_NativeDown.load() < 60;
+        for (DWORD i = 0; get && i < 4; i++) {
+            if (now < check[i]) continue;
+            PadState s = {}; if (get(i, &s)) { check[i] = now + 2000; continue; }  // empty slot: look again in 2 s
+            g_PadSeen = true; if ((s.buttons & 0xC0) == 0xC0) down = true;
+        }
+        if (!Focused()) { since = 0; continue; }
+        bool key = g_HeldKey && (GetAsyncKeyState(g_HeldKey) & 0x8000); if (key && !keyWas && Held(now)) g_WhileHeld(); keyWas = key;
+        if (down) { lastDown = now; if (!since) { since = now; held = false; } else if (!held && now - since > 1200) { held = true; g_Pad = 2; } }
+        else if (since && now - lastDown > 80) { if (!held) { if (Held(now)) g_WhileHeld(); else g_Pad = 1; } since = 0; }
     }
-    if (down) { if (!since) { since = now; heldSent = false; } else if (!heldSent && now - since > 1200) { heldSent = true; return 2; } return 0; }
-    int r = since && !heldSent && now - since > 40 ? 1 : 0; since = 0; return r;
+}
+static int BothSticks() {
+    static bool started = false;
+    if (!started) {
+        started = true; HMODULE self; GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, (LPCSTR)&PadThread, &self);
+        if (HANDLE t = CreateThread(nullptr, 0, PadThread, nullptr, 0, nullptr)) CloseHandle(t);
+    }
+    if (CORE::IS_BUTTON_DOWN(0, BUTTON_STICK_LEFT) && CORE::IS_BUTTON_DOWN(0, BUTTON_STICK_RIGHT)) g_NativeDown = GetTickCount64();   // the game's own view of the pad
+    static bool told = false; if (!told && g_PadSeen) { told = true; Log("controller found"); }
+    return g_Pad.exchange(0);
 }
 
 static void Script();
-BOOL APIENTRY DllMain(HMODULE mod, DWORD why, LPVOID) {
+BOOL APIENTRY DllMain(HMODULE mod, DWORD why, LPVOID ending) {
+    static bool on = false;
     if (why == DLL_PROCESS_ATTACH) {
-        char b[MAX_PATH] = {}; GetModuleFileNameA(mod, b, MAX_PATH); g_Dir = b; g_Dir.resize(g_Dir.find_last_of("\\/") + 1);
-        ScriptRegister(mod, Script);
-    } else if (why == DLL_PROCESS_DETACH) ScriptUnregister(mod);
+        char b[MAX_PATH] = {}; GetModuleFileNameA(nullptr, b, MAX_PATH); const char* exe = strrchr(b, '\\');
+        if (!exe || _stricmp(exe + 1, "RDR.exe")) return TRUE;                     // RedHook also loads plugins into the launcher and the crash reporter: stay out of those
+        GetModuleFileNameA(mod, b, MAX_PATH); g_Dir = b; g_Dir.resize(g_Dir.find_last_of("\\/") + 1);
+        ScriptRegister(mod, Script); on = true;
+    } else if (why == DLL_PROCESS_DETACH && on && !ending) ScriptUnregister(mod);  // not when the whole game is closing: RedHook may be gone already
     return TRUE;
 }

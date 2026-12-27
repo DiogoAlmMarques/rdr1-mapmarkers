@@ -5,7 +5,7 @@
 #include <fstream>
 #include <set>
 
-enum Kind { Treasure, Hideout, Stranger, Place, Outfit };       // in Undead Nightmare: treasure, graveyard, stranger, town
+enum Kind { Treasure, Hideout, Stranger, Place, Outfit, Poster };       // in Undead Nightmare: treasure, graveyard, stranger, town
 struct Marker {
     bool undead; Kind kind; const char* name; float x, z;
     Blip blip = -1; bool hud = false;    // hud: also on the minimap
@@ -14,26 +14,26 @@ struct Marker {
     int task = -1;                       // strangers: number in the game's own list of tasks, -1 if not found
     bool open = true, done = false;      // strangers and outfits: unlocked / finished, as the game itself sees it
     bool seen = false; uint64_t told = 0;
-};
+ int vis = -1; std::string label; };
 static Marker g_Markers[] = {
 #include "markers.inc"
 };
-static const int kOff = 6;
-static const char* kFilters[2][7] = {
-    { "Everything", "Treasures only", "Gang hideouts only", "Stranger missions only", "Named places only", "Outfit pieces only", "Markers off" },
-    { "Everything", "Treasures only", "Graveyards only", "Stranger missions only", "Towns only", "", "Markers off" } };
+static const int kOff = 7;
+static const char* kFilters[2][8] = {
+    { "Everything", "Treasures only", "Gang hideouts only", "Stranger missions only", "Named places only", "Outfit pieces only", "Wanted posters only", "Markers off" },
+    { "Everything", "Treasures only", "Graveyards only", "Stranger missions only", "Towns only", "", "", "Markers off" } };
 
 // Outfit pieces that have a fixed place. The numbers are the game's own: outfit, and the bit it sets once you have that piece.
 // Pieces from bounties, gang attacks, hideouts and Stranger missions are not listed here.
 struct Piece { const char* at; int outfit, bit; const char* text; };
 static const Piece kPieces[] = {
-    { "Thieves' Landing warehouse", 5, 1, "Bollard Twins: chest upstairs in the big warehouse" },
-    { "Silent Stead chest", 6, 1, "Treasure Hunter: chest in the house" },
-    { "Sidewinder Gulch chest", 7, 1, "Bandito: chest in the tent at the east end" },
-    { "Sepulcro chest", 8, 1, "Reyes' Rebels: chest in the southeast corner of the graveyard" },
-    { "Aurora Basin cabin", 9, 1, "US Army: chest in the cabin" },
-    { "Solomon's Folly cellar", 4, 1, "Walton's Gang: chest in the cellar" },
-    { "Coot's Chapel chest", 2, 1, "Deadly Assassin: chest at the back of the church" },
+    { "Thieves' Landing warehouse", 5, 1, "Bollard Twins: open the chest upstairs in the big warehouse" },
+    { "Silent Stead chest", 6, 1, "Treasure Hunter: open the chest in the house" },
+    { "Sidewinder Gulch chest", 7, 1, "Bandito: open the chest in the tent at the east end" },
+    { "Sepulcro chest", 8, 1, "Reyes' Rebels: open the chest in southeast corner of the graveyard" },
+    { "Aurora Basin cabin", 9, 1, "US Army: open the chest in the cabin" },
+    { "Solomon's Folly cellar", 4, 1, "Walton's Gang: open the chest in the cellar" },
+    { "Coot's Chapel chest", 2, 1, "Deadly Assassin: open the chest at the back of the church" },
     { "MacFarlane's Ranch", 5, 2, "Bollard Twins: do a nightwatch job" }, { "MacFarlane's Ranch", 5, 4, "Bollard Twins: win at horseshoes" },
     { "Rathskeller Fork", 6, 4, "Treasure Hunter: make a profit at blackjack" },
     { "Ridgewood Farm", 4, 2, "Walton's Gang: do a horsebreaking job" },
@@ -43,18 +43,31 @@ static const Piece kPieces[] = {
     { "Chuparosa", 7, 2, "Bandito: do a nightwatch job" }, { "Chuparosa", 8, 4, "Reyes' Rebels: do a horsebreaking job" }, { "Chuparosa", 7, 32, "Bandito: buy a piece from the general store" },
     { "Casa Madrugada", 7, 4, "Bandito: beat everyone at liar's dice" },
     { "Torquemada", 8, 16, "Reyes' Rebels: win at five finger fillet" },
-    { "Escalera", 8, 32, "Reyes' Rebels: buy a piece from the general store, after the mission An Appointed Time" },
+    { "Escalera", 8, 32, "Reyes' Rebels: general store, after the mission An Appointed Time" },
     { "Pacific Union Railroad Camp", 9, 2, "US Army: win at arm wrestling" },
-    { "Blackwater", 9, 4, "US Army: beat everyone at poker" }, { "Blackwater", 9, 16, "US Army: do a nightwatch job" }, { "Blackwater", 9, 32, "US Army: buy a piece from the tailor, after the end of the story" },
+    { "Blackwater", 9, 4, "US Army: beat everyone at poker" }, { "Blackwater", 9, 16, "US Army: do a nightwatch job" }, { "Blackwater", 9, 32, "US Army: buy it from the tailor, after the end of the story" },
 };
 static std::set<std::string> g_Found; static std::vector<std::string> g_Order;
-static int g_Filter = 0; static bool g_Undead = false; static float g_HudRange = 250; static int g_Shown = -1; static bool g_HideLocked = true;
+static std::atomic<int> g_Mask{ 63 };      // one bit per kind of marker, 1 = shown
+static bool g_ClearVisited = false; static int g_Filter = 0; static bool g_Undead = false; static float g_HudRange = 250; static int g_Shown = -1; static bool g_HideLocked = true; static int g_Group = 7;
 
 static std::string Id(const Marker& m) { return std::string(m.undead ? "U" : "N") + std::to_string((int)m.kind) + ":" + m.name; }
-static BlipIcon Icon(Kind k) { return k == Treasure ? BLIP_CHEST : k == Hideout ? BLIP_SKULL : k == Stranger ? BLIP_QUESTION_MARK : k == Outfit ? BLIP_SCRAP : BLIP_WHITE; }
+static BlipIcon Icon(Kind k) { return k == Treasure ? BLIP_CHEST : k == Hideout ? BLIP_SKULL : k == Stranger ? BLIP_QUESTION_MARK : k == Outfit ? BLIP_SCRAP : k == Poster ? BLIP_MOST_WANTED : BLIP_WHITE; }
+struct Look { float r, g, b, scale; const char* name; };
+static Look Style(const Marker& m) {
+    switch (m.kind) {
+        case Treasure: return { 1.00f, 0.78f, 0.15f, 1.00f, "Treasure" };                                  // gold
+        case Hideout:  return { 0.95f, 0.22f, 0.16f, 1.00f, m.undead ? "Graveyard" : "Gang hideout" };     // red
+        case Stranger: return { 0.25f, 0.75f, 1.00f, 1.00f, "Stranger mission" };                                  // light blue
+        case Outfit:   return { 0.40f, 0.90f, 0.35f, 1.00f, "Outfit piece" };                              // green
+        case Poster:   return { 0.85f, 0.45f, 0.95f, 1.00f, "Wanted poster" };                             // pink
+        default:       return { 1.00f, 0.55f, 0.15f, 0.60f, m.undead ? "Town" : "Place to discover" };                 // small orange dot
+    }
+}
 static bool Mine(const Marker& m) { return m.blip != -1 && HUD::IS_BLIP_VALID(m.blip) && HUD::GET_BLIP_ICON(m.blip) == Icon(m.kind); }   // never touch a game marker that reused the number
 static bool Open(const Marker& m) { return m.undead == g_Undead && !g_Found.count(Id(m)); }
-static bool Wanted(const Marker& m) { return Open(m) && !m.done && (m.open || !g_HideLocked) && g_Filter != kOff && (g_Filter == 0 || g_Filter - 1 == (int)m.kind); }
+static bool Avail(const Marker& m) { return Open(m) && !m.done && (m.open || !g_HideLocked); }
+static bool Wanted(const Marker& m) { return Avail(m) && (g_Mask >> (int)m.kind & 1); }
 static void Drop(Marker& m) { if (Mine(m)) HUD::REMOVE_BLIP(m.blip); m.blip = -1; }
 
 static void Save() { std::ofstream f(File(".found.txt"), std::ios::trunc); for (auto& s : g_Order) f << s << "\n"; }
@@ -77,7 +90,8 @@ static bool Reached(Marker& m, Actor me, float d, uint64_t dt) {
         if (!chest && !(n.empty() && d < 6)) { m.inside = 0; return false; }       // something else, such as a plant
         m.inside += dt; return m.inside >= 1500;
     }
-    if (m.kind == Stranger || m.kind == Outfit) return false;                             // the game itself says when these are done
+    if (m.kind == Stranger || m.kind == Outfit || m.kind == Poster) return false;                             // the game itself says when these are done
+    if (!g_ClearVisited) return false;                                                         // nothing to pick up there, so the marker stays
     m.inside += dt;
     return m.inside >= (m.kind == Place ? 1500u : 180000u);
 }
@@ -103,34 +117,33 @@ static void Snap(const Vector3& p) {
 }
 
 // ---- The game's own list of Stranger tasks. Only read, never changed, and only used after its contents have been checked.
-// Offsets come from the game's decompiled scripts: 80 tasks of 43 variables, with the start position at byte 184.
+// Offsets come from the game's decompiled scripts and were checked in the running game: variables are 4 bytes apart,
+// a list starts with its length (8 bytes), and each Stranger task takes 344 bytes with the start position at byte 184.
 static const int kPlayerVar = 54076, kTasks = 99725, kStates = 116927, kMax = 77;
-static uintptr_t g_Vars = 0, g_Head = 0; static bool g_HaveTasks = false;
+static uintptr_t g_Vars = 0; static bool g_HaveTasks = false;
 
 template <class T> static bool Peek(uintptr_t at, T* out) {   // fails safely on a bad address
     SIZE_T got = 0; return at > 0xFFFF && ReadProcessMemory(GetCurrentProcess(), (const void*)at, out, sizeof(T), &got) && got == sizeof(T);
 }
-static uintptr_t TaskAt(int i) { return g_Vars + (kTasks + g_Head + i * 43) * 8ull; }
-static uintptr_t StateAt(int i) { return g_Vars + (kStates + g_Head + i * 6) * 8ull; }
+static uintptr_t TaskAt(int i) { return g_Vars + kTasks * 4ull + 8 + i * 344ull; }
+static uintptr_t StateAt(int i) { return g_Vars + kStates * 4ull + 8 + i * 48ull; }
 struct Spot3 { float x, y, z; };
 static bool TaskSpot(int i, Spot3* p) {
     return Peek(TaskAt(i) + 184, p) && p->x > -5200 && p->x < 2100 && p->y > -60 && p->y < 400 && p->z > 800 && p->z < 5400;
 }
 static bool FindVars(Actor me) {   // the variables start where the player's own number is stored in the right place
     if (g_Vars) return true;
-    uintptr_t base = GetGlobalPtr(), inner = 0; int v = 0;
-    if (Peek(base + kPlayerVar * 8ull, &v) && v == (int)me) g_Vars = base;
-    else if (Peek(base, &inner) && Peek(inner + kPlayerVar * 8ull, &v) && v == (int)me) g_Vars = inner;
+    uintptr_t base = GetGlobalPtr(); int v = 0;
+    if (Peek(base + kPlayerVar * 4ull, &v) && v == (int)me) g_Vars = base;
     return g_Vars != 0;
 }
 static void FindTasks(Actor me) {
-    static uint64_t next = 0; uint64_t now = GetTickCount64(); if (g_HaveTasks || now < next) return; next = now + 10000;
+    static uint64_t next = 0; uint64_t now = GetTickCount64(); if (g_HaveTasks || now < next) return; next = now + 1000;
     static bool told = false;
     if (!FindVars(me)) { if (!told) { told = true; Log("game variables not found, so all strangers are shown"); } return; }
-    for (uintptr_t h : { 1, 0, 2 }) {
-        g_Head = h; int good = 0, bad = 0;
-        for (int i = 0; i < kMax; i++) { Spot3 p; int st = 0; if (TaskSpot(i, &p)) good++; if (!Peek(StateAt(i), &st) || st < 0 || st > 7) bad++; }
-        if (good < 10 || bad) continue;
+    int good = 0, bad = 0;
+    for (int i = 0; i < kMax; i++) { Spot3 p; int st = 0; if (TaskSpot(i, &p)) good++; if (!Peek(StateAt(i), &st) || st < 0 || st > 7) bad++; }
+    if (good >= 10 && !bad) {
         int found = 0;
         for (Marker& m : g_Markers) {
             if (m.undead != g_Undead || m.kind != Stranger) continue;
@@ -142,7 +155,7 @@ static void FindTasks(Actor me) {
             }
             if (m.task >= 0) found++; else Log("no task found for '%s'", m.name);
         }
-        g_HaveTasks = found > 0; Log("task list found (header %d): %d places, %d strangers matched", (int)h, good, found);
+        g_HaveTasks = found > 0; Log("task list found: %d places, %d strangers matched", good, found);
         if (g_HaveTasks) return;
     }
     if (!told) { told = true; Log("task list not recognised, so all strangers are shown"); }
@@ -165,12 +178,10 @@ static void UpdateStranger(Marker& m) {
 static uintptr_t g_Fits = 0;
 static uintptr_t FitAt(int i) { return g_Fits + i * 72ull; }
 static void FindFits(Actor me) {
-    static uint64_t next = 0; uint64_t now = GetTickCount64(); if (g_Fits || now < next || !FindVars(me)) return; next = now + 10000;
+    static uint64_t next = 0; uint64_t now = GetTickCount64(); if (g_Fits || now < next || !FindVars(me)) return; next = now + 1000;
     static bool told = false;
-    for (int h = 0; h < 3 && !g_Fits; h++) {
-        uintptr_t at = g_Vars + (42265 + h) * 8ull; char x[8] = {}, y[8] = {};
-        if (Peek(at + 32, &x) && Peek(at + 5 * 72 + 32, &y) && !strncmp(x, "cowboy", 6) && !strncmp(y, "rustler", 7)) { g_Fits = at; Log("outfit list found (header %d)", h); }
-    }
+    uintptr_t at = g_Vars + 42265 * 4ull + 8; char x[8] = {}, y[8] = {};
+    if (Peek(at + 32, &x) && Peek(at + 5 * 72 + 32, &y) && !strncmp(x, "cowboy", 6) && !strncmp(y, "rustler", 7)) { g_Fits = at; Log("outfit list found"); }
     if (g_Fits) for (int i = 2; i < 10; i++) { int got = 0, st = 0; Peek(FitAt(i) + 4, &got); Peek(FitAt(i) + 8, &st); Log("  outfit %d: pieces %d, status %d", i, got, st); }
     else if (!told) { told = true; Log("outfit list not recognised, so all outfit markers stay until cleared by hand"); }
 }
@@ -188,73 +199,229 @@ static bool RegionOpen(bool mexico) {
     return !known;
 }
 static bool InMexico(const char* n) {
-    static const char* const k[] = { "Sidewinder Gulch chest", "Sepulcro chest", "Chuparosa", "Casa Madrugada", "Torquemada", "Escalera", "Nosalida", "Tesoro Azul" };
+    static const char* const k[] = { "Sidewinder Gulch chest", "Sepulcro chest", "Chuparosa", "Casa Madrugada", "Torquemada", "Escalera", "Nosalida", "Tesoro Azul", "El Presidio" };
     for (const char* q : k) if (!strcmp(q, n)) return true; return false;
 }
 static bool InWestElizabeth(const char* n) {
-    static const char* const k[] = { "Aurora Basin cabin", "Pacific Union Railroad Camp", "Blackwater" };
+    static const char* const k[] = { "Aurora Basin cabin", "Pacific Union Railroad Camp", "Blackwater", "Manzanita Post" };
     for (const char* q : k) if (!strcmp(q, n)) return true; return false;
+}
+// The eight notice boards. Close by, the marker shows only while a poster is really hanging there.
+static void UpdatePoster(Marker& m, float d, bool live) {
+    static uint64_t next = 0; uint64_t now = GetTickCount64();
+    if (d > 45) { if (m.told && now - m.told > 600000) m.told = 0; m.open = !m.told; }                 // told: when the board was last seen empty
+    else if (live && now >= next) {
+        next = now + 2000; int found = 0;
+        Iterator it = OBJECT::CREATE_OBJECT_ITERATOR(OBJECT::GET_AMBIENT_LAYOUT());
+        OBJECT::ITERATE_EVERYWHERE(it); Invoke<0x9624A938, void>(it, "bhPoster");
+        for (int o = OBJECT::START_OBJECT_ITERATOR(it), n = 0; n < 50 && OBJECT::IS_OBJECT_VALID(o); n++, o = OBJECT::OBJECT_ITERATOR_NEXT(it)) {
+            Vector3 q = OBJECT::GET_OBJECT_POSITION(o); if (std::hypot(q.x - m.x, q.z - m.z) < 8) found++;
+        }
+        OBJECT::DESTROY_ITERATOR(it);
+        if ((found > 0) != m.open) Log("poster board %s: %s", m.name, found ? "poster up" : "empty");
+        m.open = found > 0; m.told = found ? 0 : now;
+    }
+    bool region = InMexico(m.name) ? RegionOpen(true) : InWestElizabeth(m.name) ? RegionOpen(false) : true;
+    if (!region) m.open = false;
 }
 static void UpdateOutfit(Marker& m, float d) {
     if (!g_Fits) return;
-    int total = 0, missing = 0; std::string hint;
+    int total = 0, missing = 0; std::string hint, first;
     for (const Piece& q : kPieces) {
         if (strcmp(q.at, m.name)) continue;
         int got = 0, st = 0; if (!Peek(FitAt(q.outfit) + 4, &got) || !Peek(FitAt(q.outfit) + 8, &st)) return;
         if (q.outfit == 2 && !(st & 2) && !(got & q.bit)) continue;                                // the game only counts this outfit once it has been discovered
         total++; if (got & q.bit) continue;
         missing++; if (missing <= 2) hint += (hint.empty() ? "" : ". ") + std::string(q.text);
+        if (missing == 1) first = q.text;
+    }
+    if (missing) {
+        std::string t = missing > 1 ? first + " (and " + std::to_string(missing - 1) + " more here)" : first;
+        if (t.size() > 62) t = first; if (t.size() > 62) t = t.substr(0, 59) + "..."; if (t.size() < 48) t = "Outfit piece, " + t; m.label = t;
     }
     bool region = InMexico(m.name) ? RegionOpen(true) : InWestElizabeth(m.name) ? RegionOpen(false) : true;
     SetState(m, total && !missing, total && region);
     uint64_t now = GetTickCount64();
-    if (missing && d < 50 && Wanted(m) && now - m.told > 900000) { m.told = now; HUD::PRINT_HELP_B(hint.c_str(), 7.0f, true, 1, 0, 0, 0, 0); }
+    if (missing && d < 50 && Playing(Me()) && !CORE::IS_GAME_PAUSED() && Wanted(m) && now - m.told > 900000) { m.told = now; HUD::PRINT_HELP_B(hint.c_str(), 7.0f, true, 1, 0, 0, 0, 0); }
 }
 // Only logged, to double-check the game mode.
-static int GameFlags() { int v = -1; return g_Vars && Peek(g_Vars + 131807 * 8ull + 1304, &v) ? v : -1; }
+static int GameFlags() { int v = -1; return g_Vars && Peek(g_Vars + 131807 * 4ull + 1304, &v) ? v : -1; }
 
+// Marker names. The map only shows texts from the game's own text list, so each name is put in that list first.
+static bool TrySetText(const char* key, const char* text) { __try { UI::UI_SET_STRING(key, text); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+static const char* TryGetText(const char* key) { __try { return UI::UI_GET_STRING(key); } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; } }
+static bool SameText(const char* a, const char* b) { __try { return a && !strcmp(a, b); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+static bool PutText(const char* key, const char* text) { return TrySetText(key, text) && SameText(TryGetText(key), text); }
+struct Slot { const char* key; int room; };
+static const Slot kSlots[] = {
+#include "slots.inc"
+};
+static const int kSlotCount = (int)(sizeof kSlots / sizeof *kSlots);
+static bool g_SlotUsed[kSlotCount]; static int g_SlotOf[1024], g_KindSlot[8]; static bool g_Legend = false;      // g_Legend: the legend of the map is open
+static int TakeSlot(const std::string& text, int room) {                                          // the smallest free text with enough room; returns its number + 1
+    for (int i = 0; i < kSlotCount; i++) {
+        if (g_SlotUsed[i] || kSlots[i].room <= (std::max)(room, (int)text.size() + 1)) continue;
+        g_SlotUsed[i] = true; if (PutText(kSlots[i].key, text.c_str())) return i + 1;
+        static int bad = 0; if (bad++ < 5) Log("text %s cannot be used", kSlots[i].key);
+    }
+    static bool told = false; if (!told) { told = true; Log("no free text left for %s", text.c_str()); }
+    return 0;
+}
+static bool SetName(Blip b, const char* key) { __try { HUD::SET_BLIP_NAME(b, key); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+static bool Bounty(const char* n) {                                                               // places where the targets of wanted posters hide
+    static const char* const k[] = { "The Hanging Rock", "Mercer Station", "Silent Stead", "Brittlebush Trawl", "Mescalero", "Plata Grande", "Sepulcro", "Barranca", "Ojo del Diablo", "Rancho Polvo",
+        "Primera Quebrada", "Laguna Borrego", "Hendidura Grande", "Aurora Basin", "Bearclaw Camp", "Nekoti Rock", "Tanner's Reach" };
+    for (const char* q : k) if (!strcmp(q, n)) return true; return false;
+}
+static std::string Label(const Marker& m) {                                                       // always what it is and what to do there
+    std::string n = m.name;
+    switch (m.kind) {
+        case Treasure: return n + ": dig here once you have " + (m.undead ? std::string("its map") : "treasure map " + n.substr(n.find_last_of(' ') + 1));
+        case Hideout:  return m.undead ? n + ": burn the coffins" : "Gang hideout, " + n + ": clear out the gang";
+        case Stranger: return "Stranger, " + n + ": talk to them";
+        case Outfit:   return m.label.empty() ? "Outfit piece: " + n : m.label;
+        case Poster:   return "Wanted poster, " + n + ": take it for a bounty";
+        default:       return m.undead ? n : n + (Bounty(m.name) ? ": bounty targets hide here" : ": discover it for 100%");
+    }
+}
+static const char* RowText(int i);
+static void NameBlip(const Marker& m) {
+    int i = (int)(&m - &g_Markers[0]); if (i >= 1024) return;
+    std::string full = Label(m); int& s = g_SlotOf[i]; int& k = g_KindSlot[(int)m.kind];
+    if (!k) k = TakeSlot(Style(m).name, 0);
+    if (!s) s = TakeSlot(full, m.kind == Outfit ? 63 : 0);
+    if (s && !SameText(TryGetText(kSlots[s - 1].key), full.c_str())) PutText(kSlots[s - 1].key, full.c_str());
+    int use = g_Legend && k ? k : s ? s : k; if (use) SetName(m.blip, kSlots[use - 1].key);
+}
+static void KeepNames() {                                                                         // the game can change its texts, so look again now and then
+    static uint64_t next = 0; uint64_t now = GetTickCount64(); if (now < next) return; next = now + 2000; int n = 0;
+    for (const Marker& m : g_Markers) {
+        if (!Mine(m)) continue;
+        int s = g_SlotOf[&m - &g_Markers[0]], k = g_KindSlot[(int)m.kind];
+        if (k && !SameText(TryGetText(kSlots[k - 1].key), Style(m).name)) PutText(kSlots[k - 1].key, Style(m).name);
+        if (s && !SameText(TryGetText(kSlots[s - 1].key), Label(m).c_str())) { NameBlip(m); n++; }
+    }
+    if (n) Log("%d names updated", n);
+}
+// Filtering only hides icons, it does not remove them. That way it can also be done while the map is open.
+static bool TryShow(Blip b, bool on, float r, float g, float bl) { __try { HUD::SET_BLIP_VISIBLE(b, on); HUD::SET_BLIP_COLOR(b, r, g, bl, on ? 1.0f : 0.0f); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+static bool Paint(Marker& m) { bool on = Wanted(m); if (m.vis == (int)on) return true; Look k = Style(m); if (!TryShow(m.blip, on, k.r, k.g, k.b)) return false; m.vis = on; return true; }
+
+static void OpenMenu(); static void KeepMenuTexts();
 static void Tick() {
     static uint64_t last = 0; uint64_t now = GetTickCount64(), dt = last ? (std::min)(now - last, (uint64_t)1000) : 0; last = now;
-    Actor me = Me(); if (!Playing(me) || CORE::IS_GAME_PAUSED() || !STREAM::STREAMING_IS_WORLD_LOADED()) return;
+    Actor me = Me(); if (!ENTITY::IS_ACTOR_VALID(me)) return;
+    bool live = Playing(me) && !CORE::IS_GAME_PAUSED() && STREAM::STREAMING_IS_WORLD_LOADED();         // markers are drawn right away, but visits only count while really playing
     static bool known = false; bool u = Undead();
     if (!known || u != g_Undead) {
         for (Marker& m : g_Markers) { Drop(m); m.inside = 0; m.task = -1; m.open = true; m.done = false; m.seen = false; }
         g_Undead = u; g_Shown = -1; known = true; g_HaveTasks = false; FindVars(me); Log("mode: %s (flags %d)", u ? "Undead Nightmare" : "normal", GameFlags());
     }
     Vector3 p = ACTOR::GET_POSITION(me); int shown = 0, failed = 0;
-    Snap(p); FindTasks(me); if (!g_Undead) FindFits(me);
+    if (live) Snap(p); FindTasks(me); if (!g_Undead) FindFits(me);
     g_JustDone.clear(); g_Undone = 0;
     for (Marker& m : g_Markers) {
         if (!Open(m)) { Drop(m); continue; }
+        if (!live) m.seen = false;                                                        // still loading: take the state as it is, without a message
         float d = std::hypot(p.x - m.x, p.z - m.z);
-        if (m.kind == Stranger) UpdateStranger(m); else if (m.kind == Outfit) UpdateOutfit(m, d);
+        if (m.kind == Stranger) UpdateStranger(m); else if (m.kind == Outfit) UpdateOutfit(m, d); else if (m.kind == Poster) UpdatePoster(m, d, live);
         else if (m.kind == Hideout && InMexico(m.name)) m.open = RegionOpen(true);
-        if (Reached(m, me, d, dt)) { Clear(m, "reached"); continue; }                     // counts even while the marker is filtered out
-        if (!Wanted(m)) { Drop(m); continue; }
+        if (live && Reached(m, me, d, dt)) { Clear(m, "reached"); continue; }                     // counts even while the marker is filtered out
+        if (!Avail(m)) { Drop(m); continue; }
         bool hud = d < (m.hud ? g_HudRange + 20 : g_HudRange);
         if (hud != m.hud) { Drop(m); m.hud = hud; }
         if (!Mine(m)) {
             Vector3 v = p; v.x = m.x; v.z = m.z;
-            m.blip = Invoke<0xC6F43D0E, Blip>(&v, (int)Icon(m.kind), 0.0f, 2, 0);              // same arguments the game's own scripts use
+            m.blip = Invoke<0xC6F43D0E, Blip>(&v, (int)Icon(m.kind), 0.0f, 2, g_Group);        // same arguments the game uses for Strangers, which stay visible when zoomed out
             if (!HUD::IS_BLIP_VALID(m.blip)) { m.blip = -1; failed++; continue; }
-            HUD::SET_BLIP_PRIORITY(m.blip, 1); if (!hud) HUD::SET_BLIP_PAUSEMAP_ONLY(m.blip, true);
+            Look k = Style(m); HUD::SET_BLIP_COLOR(m.blip, k.r, k.g, k.b, 1.0f); if (k.scale != 1) HUD::SET_BLIP_SCALE(m.blip, k.scale); NameBlip(m); m.vis = -1;
+            HUD::SET_BLIP_PRIORITY(m.blip, 3);                                            /* 3 is what the game gives its mission icons; lower ones vanish when zoomed out */ if (!hud) HUD::SET_BLIP_PAUSEMAP_ONLY(m.blip, true);
         }
-        shown++;
+        Paint(m); if (m.vis == 1) shown++;
     }
+    KeepNames(); OpenMenu(); KeepMenuTexts();
     if (g_JustDone.size() + g_Undone > 2) { for (Marker& m : g_Markers) m.seen = false; Log("another save was loaded"); }
     else for (Marker* m : g_JustDone) { Log("finished %s", m->name); Say(std::string("Marker cleared: ") + m->name); }
     if (shown != g_Shown) { g_Shown = shown; Log("showing %d markers, %d refused, at %.0f %.0f", shown, failed, p.x, p.z); }
 }
 
-static void NextFilter() { g_Filter = (g_Filter + 1) % 7; if (g_Undead && g_Filter == 5) g_Filter = kOff; CfgSet("Filter", g_Filter); Say(std::string("Map markers: ") + kFilters[g_Undead][g_Filter]); }
+static void SetMask(int m) { g_Mask = m & 63; CfgSet("Shown", m & 63); }
+static void StepFilter() {
+    g_Filter = (g_Filter + 1) % 8; if (g_Undead && (g_Filter == 5 || g_Filter == 6)) g_Filter = kOff;
+    SetMask(g_Filter == 0 ? 63 : g_Filter == kOff ? 0 : 1 << (g_Filter - 1));
+}
+static void NextFilter() { StepFilter(); Say(std::string("Map markers: ") + kFilters[g_Undead][g_Filter]); }
 
+// A second page in the filter list of the game's own map. The list always has seven rows, so moving past either end swaps the
+// names and switches of the rows for ours, and moving past the end again brings the game's back. The map itself reads the game's
+// switches from a copy, so ours never touch the game's icons. All addresses are checked first; in another game version there is no second page.
+static struct {
+    bool ready = false, ours = false; volatile unsigned char *sw = nullptr, *copy = nullptr; volatile int *row = nullptr, *rows = nullptr;
+    const char** names = nullptr; const char* theirs[7] = {}; const char* mine[7] = {}; int last = 0; char* legend = nullptr;
+} g_Menu;
+static const char* RowText(int i) {
+    static const char* const t[2][7] = { { "Treasures", "Gang hideouts", "Stranger missions", "Named places", "Outfit pieces", "Wanted posters", "All map markers" },
+                                         { "Treasures", "Graveyards", "Stranger missions", "Towns", "-", "-", "All map markers" } };
+    return t[g_Undead][i];
+}
+static bool Same(const void* p, const void* q, size_t n) { __try { return !memcmp(p, q, n); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+static bool Patch(void* at, uint64_t v) { DWORD o; if (!VirtualProtect(at, 8, PAGE_EXECUTE_READWRITE, &o)) return false; *(volatile uint64_t*)at = v; VirtualProtect(at, 8, o, &o); FlushInstructionCache(GetCurrentProcess(), at, 8); return true; }
+static void OpenMenu() {
+    static bool tried = false; if (tried) return; tried = true;
+    char* b = (char*)GetModuleHandleA(nullptr); auto& g = g_Menu; static const char* const key[7] = { "FILTER_MINI", "FILTER_JOBS", "FILTER_SHOPS", "FILTER_XPORT", "FILTER_LAW", "FILTER_PROP", "FILTER_STRANGER" };
+    static const unsigned char look[] = { 0x42, 0x80, 0xBC, 0x08, 0xF7, 0xCB, 0x27, 0x02, 0x00, 0x0F, 0x84 }; int seven = 7;
+    char *code = b + 0x68DBE6, *copy = nullptr;
+    for (uint64_t at = 0x5A800000; !copy && at < 0x7FF00000; at += 0x10000) copy = (char*)VirtualAlloc(b + at, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    bool c1 = Same(code, look, sizeof look), c2 = Same(b + 0x22E40E0, &seven, 4), c3 = copy != nullptr;
+    if (!c1 || !c2 || !c3) { Log("filter list: other game version (%d %d %d), no extra page", c1, c2, c3); return; }
+    for (int i = 0; i < 7; i++) {
+        const char** n = (const char**)(b + 0x1C4C790) + i; if (!Same(n, n, 8) || !Same(*n, key[i], strlen(key[i]) + 1)) { Log("filter list: row %d differs, no extra page", i); return; }
+        g.theirs[i] = *n;
+    }
+    for (int i = 0; i < 7; i++) { int t = TakeSlot(RowText(i), 20); if (!t) { Log("filter list: no text free"); return; } g.mine[i] = kSlots[t - 1].key; }
+    g.legend = b + 0x2C456C8;
+    g.sw = (unsigned char*)b + 0x227CBF8; g.copy = (unsigned char*)copy; g.row = (int*)(b + 0x22E40DC); g.rows = (int*)(b + 0x22E40E0); g.names = (const char**)(b + 0x1C4C790);
+    DWORD o; if (!VirtualProtect(g.names, 56, PAGE_READWRITE, &o)) { Log("filter list: names are locked"); return; }
+    for (int i = 0; i < 7; i++) g.copy[i] = g.sw[i];
+    char* q = (char*)((uintptr_t)(code + 4) & ~(uintptr_t)7); uint64_t v = *(uint64_t*)q; int to = (int)(copy - b) - 1; memcpy((char*)&v + (code + 4 - q), &to, 4);      // these four bytes lie inside one aligned block of eight
+    if (!Patch(q, v)) { Log("filter list: could not change the game"); return; }
+    *g.rows = 8; g.last = *g.row; g.ready = true; Log("filter list: extra page ready");
+}
+static void KeepMenuTexts() { if (g_Menu.ready) for (int i = 0; i < 7; i++) if (!SameText(TryGetText(g_Menu.mine[i]), RowText(i))) PutText(g_Menu.mine[i], RowText(i)); }
+static void ShowSwitches() { auto& g = g_Menu; for (int i = 0; i < 6; i++) g.sw[i] = g_Mask >> i & 1; g.sw[6] = g_Mask != 0; }
+static void PaintNow(const char* why) { int ok = 0, bad = 0; for (Marker& m : g_Markers) if (m.blip != -1) (Paint(m) ? ok : bad)++; Log("%s: shown %d, %d icons done, %d failed", why, g_Mask.load(), ok, bad); }
+static bool LegendOpen(char* p) { __try { char* o = *(char**)p; return o && o[0xC5B8] == 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+static void MenuTick(bool held) {                                                                 // on the pad thread, every few milliseconds
+    auto& g = g_Menu; if (!g.ready) return;
+    bool leg = LegendOpen(g.legend); if (leg != g_Legend) {                                       // in the legend: one line per kind instead of one per marker
+        g_Legend = leg; int n = 0; for (Marker& m : g_Markers) if (m.blip != -1) { int s = g_SlotOf[&m - &g_Markers[0]], k = g_KindSlot[(int)m.kind], use = leg && k ? k : s ? s : k; if (use && SetName(m.blip, kSlots[use - 1].key)) n++; }
+        Log("legend %s, %d names switched", leg ? "open" : "closed", n);
+    }
+    int row = *g.row;
+    if (row == 7) {                                                                               // moved past an end: other page
+        bool down = g.last != 0; g.ours = !g.ours;
+        if (g.ours) { for (int i = 0; i < 7; i++) { g.copy[i] = g.sw[i]; g.names[i] = g.mine[i]; } ShowSwitches(); }
+        else for (int i = 0; i < 7; i++) { g.sw[i] = g.copy[i]; g.names[i] = g.theirs[i]; }
+        row = down ? 0 : 6; *g.row = row; Log("filter list: %s page", g.ours ? "our" : "the game's");
+    }
+    g.last = row;
+    if (!g.ours) { for (int i = 0; i < 7; i++) if (g.copy[i] != g.sw[i]) g.copy[i] = g.sw[i]; return; }
+    int m = 0; for (int i = 0; i < 6; i++) if (g.sw[i]) m |= 1 << i;
+    bool all = g.sw[6] != 0;
+    if (m != g_Mask) SetMask(m); else if (all != (g_Mask != 0)) SetMask(all ? 63 : 0); else return;
+    ShowSwitches(); if (held) PaintNow("filter list");                                            // otherwise the script itself repaints within half a second
+}
+static void FilterOnMap() { StepFilter(); if (g_Menu.ours) ShowSwitches(); PaintNow("both sticks with the map open"); }   // on the pad thread while the map is open
 static void Script() {
-    g_Name = "MapMarkers"; g_Filter = (std::max)(0, Cfg("Filter", 0)) % 7; g_HudRange = (float)Cfg("MinimapRange", 250); g_HideLocked = Cfg("HideLocked", 1) != 0;
+    g_Name = "MapMarkers"; g_Mask = Cfg("Shown", 63) & 63; g_ClearVisited = Cfg("ClearVisited", 0) != 0; g_HudRange = (float)Cfg("MinimapRange", 250); g_HideLocked = Cfg("HideLocked", 1) != 0; g_Group = Cfg("MapGroup", 0) & 7;
     int kF = Cfg("KeyFilter", VK_F9), kC = Cfg("KeyFound", VK_F10), kU = Cfg("KeyUndo", VK_F11), pad = Cfg("ControllerFilter", 1);
     std::ifstream f(File(".found.txt")); for (std::string s; std::getline(f, s);) if (s.size() > 3 && g_Found.insert(s).second) g_Order.push_back(s);
-    Log("--- MapMarkers 0.9 started, %d already found", (int)g_Order.size()); ScriptWait(8000);
-    for (uint64_t next = 0;;) {
-        if ((Tap(kF) || (pad && BothSticks() == 1)) && Playing(Me())) { NextFilter(); next = 0; }
+    Log("--- MapMarkers 0.9.7 started, %d already found", (int)g_Order.size());
+    g_PadTick = MenuTick; g_WhileHeld = FilterOnMap; g_HeldKey = kF;
+    for (uint64_t next = 0, beat = GetTickCount64();;) {
+        uint64_t t0 = GetTickCount64(); if (t0 - beat > 1500) Log("scripts were held back for %.1f s (paused %d)", (t0 - beat) / 1000.0, CORE::IS_GAME_PAUSED()); beat = t0; g_Beat = t0;
+        static bool paused = false; if (CORE::IS_GAME_PAUSED() != paused) { paused = !paused; Log(paused ? "map or menu opened" : "map or menu closed"); }
+        if (Tap(kF) || (pad && BothSticks() == 1)) { NextFilter(); if (g_Menu.ours) ShowSwitches(); Log("filter %d, paused %d", g_Filter, CORE::IS_GAME_PAUSED()); Tick(); }
         if (Tap(kC) && Playing(Me())) {
             Vector3 p = ACTOR::GET_POSITION(Me()); Marker* b = nullptr; float bd = 150;
             for (Marker& m : g_Markers) if (Wanted(m)) { float d = std::hypot(p.x - m.x, p.z - m.z); if (d < bd) { bd = d; b = &m; } }
@@ -268,7 +435,7 @@ static void Script() {
                 for (Marker& m : g_Markers) if (Id(m) == s) m.hold = true;
             }
         }
-        if (GetTickCount64() >= next) { Tick(); next = GetTickCount64() + 500; }
+        if (GetTickCount64() >= next) { Tick(); next = GetTickCount64() + (g_Shown < 0 ? 100 : 500); }
         ScriptWait(0);
     }
 }

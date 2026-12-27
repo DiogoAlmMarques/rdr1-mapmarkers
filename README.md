@@ -4,7 +4,12 @@
 
 **A free mod for Red Dead Redemption 1 on PC that puts treasures, hideouts, Strangers, outfit pieces and places on your map.**
 
-> **Early version (0.9 beta).** The code has been checked against the game's own scripts, but it has had little or no testing in the game yet. Back up your saves, and please report what you find.
+> **Beta, version 0.9.7.** Being tested in the game right now.
+> - **Seen working in the normal game:** the markers, their colours, the view when zoomed all the way out, and the controller filter with the map closed.
+> - **New and not confirmed yet:** the extra page in the map's filter list, the labels that say what to do, and the shorter legend.
+> - **Not tested yet:** Undead Nightmare.
+>
+> Back up your saves, and please report what you find.
 
 **[Download the latest version](../../releases/latest)**
 
@@ -16,7 +21,7 @@ Adds icons to the game's own map and minimap.
 
 ![The map around Armadillo with the markers on it](images/map-armadillo.jpg)
 
-*Gold chest: treasure. Red skull: gang hideout. Blue question mark: Stranger. Green shirt: outfit piece. The other icons are the game's own. This is a real screenshot, cropped and brightened. The colours are in the next version; in 0.9 the icons are white.*
+*Gold chest: treasure. Red skull: gang hideout. Blue question mark: Stranger. Green shirt: outfit piece. Orange dots are named places, and pink marks the wanted posters. The other icons are the game's own. This is a real screenshot, cropped and brightened.*
 
 | | Normal game | Undead Nightmare |
 |---|---|---|
@@ -26,17 +31,18 @@ Adds icons to the game's own map and minimap.
 | Strangers | Yes | Yes |
 | Named places | About 50 | Towns and forts |
 | Outfit pieces | 27 pieces at 18 places | – |
+| Wanted posters | 8 | – |
 
 - The two sets never mix. You only see the one for the game you are playing.
-- You choose what to see: everything, treasures, hideouts, Strangers, places, outfit pieces, or nothing.
+- You choose what to see: everything, treasures, hideouts, Strangers, places, outfit pieces, wanted posters, or nothing.
 - **It looks at your own game.** Strangers and outfit pieces you already have are left out, and the ones you haven't unlocked yet stay hidden until the game offers them.
-- **Outfit pieces:** when you get close, the mod tells you what to do there, such as "Bollard Twins: win at horseshoes".
-- A marker goes away by itself:
+- **Every marker says what to do there** when you point at it on the map, such as "Walton's Gang: do a horsebreaking job" or "dig here once you have treasure map 4".
+- A marker goes away by itself when you really have the thing:
   - **Treasure:** when you dig it up.
   - **Stranger:** when you finish the first part. After that the game itself shows you where to go.
   - **Outfit piece:** when you have every piece from that place.
-  - **Hideout or graveyard:** after about three minutes there.
-  - **Place or town:** when you get there.
+  - **Wanted poster:** when the board is empty. It comes back later.
+- Hideouts, graveyards and places have nothing to pick up, so they stay until you clear them.
 - You can also clear the nearest marker by hand, and bring it back.
 
 ## Install
@@ -53,11 +59,14 @@ Then start the game as usual.
 
 | What it does | Keyboard | Controller |
 |---|---|---|
+| Choose what to show | In the map's own filter list | In the map's own filter list |
 | Next filter step | F9 | Click both sticks together |
-| Clear the nearest marker | F10 | – |
-| Bring back the last cleared marker | F11 | – |
+| Clear the nearest marker | F10 | - |
+| Bring back the last cleared marker | F11 | - |
 
-The filter steps go in this order: everything, treasures, hideouts, Strangers, places, outfit pieces, off. After that it starts again.
+**The filter list:** open the map, show the filter, and move past the last row. A second page opens with treasures, hideouts, Strangers, places, outfit pieces, wanted posters and a switch for all of them. Move past either end to go back. The mod only adds this page to the version of the game it knows, and leaves the list alone otherwise.
+
+**The filter steps** go in this order: everything, treasures, hideouts, Strangers, places, outfit pieces, wanted posters, off.
 
 ## Settings
 
@@ -65,11 +74,12 @@ The settings are in `MapMarkers.ini`, next to `RDR.exe`. Close the game, open th
 
 | Setting | What it does |
 |---|---|
-| `Filter` | 0 everything, 1 treasures, 2 hideouts or graveyards, 3 Strangers, 4 places or towns, 5 outfit pieces, 6 off |
+| `Shown` | What is shown, added together: 1 treasures, 2 hideouts or graveyards, 4 Strangers, 8 places or towns, 16 outfit pieces, 32 wanted posters (63 = everything) |
+| `ClearVisited` | 1 = places go away when you have been there and hideouts after three minutes there, 0 = they stay |
 | `ControllerFilter` | 1 = clicking both sticks changes the filter, 0 = it doesn't |
 | `KeyFilter`, `KeyFound`, `KeyUndo` | The keys, as Windows key codes (120 = F9, 121 = F10, 122 = F11) |
 | `MinimapRange` | How close you have to be, in metres, before a marker also shows on the minimap |
-| `HideLocked` | 1 = hide what you haven't unlocked yet (Strangers, outfit pieces and the hideouts in Mexico), 0 = show it all |
+| `HideLocked` | 1 = hide what you haven't unlocked yet (Strangers, outfit pieces, wanted posters and the hideouts in Mexico), 0 = show it all |
 
 ## Uninstall
 
@@ -77,8 +87,8 @@ Close the game and delete every file in the game folder whose name starts with `
 
 ## Questions and known limits
 
-**Why do the icons have no names?**
-The mod only adds icons. It cannot show a name next to them.
+**A crash message appears when I close the game.**
+That comes from RedHook 0.8 itself, which can fail in the game's launcher while everything is shutting down. It happens after the game has closed. This mod cannot fix it from the outside.
 
 **I clicked the sticks and my character did something else too.**
 Clicking the sticks may also trigger the game's normal stick actions. Use F9 on the keyboard if that bothers you.
@@ -90,7 +100,10 @@ The game only offers them as the story goes on, and so does the mod. Set `HideLo
 The ones with a fixed place are. Some pieces come from bounties, from gang attacks on the road, from hideouts or from Stranger missions. Expert Hunter, Savvy Merchant and other outfits that you earn by doing things have no place to mark.
 
 **When does a gang hideout marker go away?**
-After you have spent about three minutes inside the hideout. You can also clear it yourself with F10. A hideout may be quiet until the story mission that opens it.
+When you clear it with F10. A hideout may be quiet until the story mission that opens it. With `ClearVisited=1` it goes away after about three minutes there.
+
+**There is nothing at an outfit marker.**
+Many pieces are a reward, not an object. The label says what to do, such as winning at horseshoes or doing a job there.
 
 **Are all the markers exactly right?**
 They were checked against the game's own scripts, and a treasure marker moves onto the exact spot when you get close. A few named places are approximate.
