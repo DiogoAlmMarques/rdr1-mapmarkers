@@ -1,4 +1,4 @@
-![MapMarkers: treasures, hideouts, Strangers, outfits and places on your map](images/mapmarkers-title.png)
+![MapMarkers: treasures, hideouts, Strangers, outfits and places on your map](images/mapmarkers-cover.jpg)
 
 # MapMarkers
 
