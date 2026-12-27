@@ -4,7 +4,7 @@
 
 **A free mod for Red Dead Redemption 1 on PC that puts treasures, hideouts, Strangers, outfit pieces and places on your map.**
 
-> **Beta, version 0.9.11.** Being tested in the game right now.
+> **Beta, version 0.9.12.** Being tested in the game right now.
 > - **Seen working in the normal game:** the markers, their colours, the view when zoomed all the way out, the controller filter, and the extra page in the map's filter list.
 > - **New and not confirmed yet:** treasures, places and hideouts you already did being left out, the "more below" hint in the filter list, and the shorter legend.
 > - **Not tested yet:** Undead Nightmare. It now follows your progress the same way the normal game does, but nobody has tried it in the game.
@@ -35,8 +35,9 @@ Adds icons to the game's own map and minimap.
 
 - The two sets never mix. You only see the one for the game you are playing.
 - You choose what to see: everything, treasures, hideouts, Strangers, places, outfit pieces, wanted posters, or nothing.
+- **Only the treasure you have the map for is shown.** Each chest holds the map to the next treasure, so there is one at a time.
 - **It looks at your own game.** Strangers and outfit pieces you already have are left out, and the ones you haven't unlocked yet stay hidden until the game offers them.
-- **Every marker says what to do there** when you point at it on the map, such as "Walton's Gang: do a horsebreaking job" or "dig here once you have treasure map 4".
+- **Every marker says what to do there** when you point at it on the map, such as "Walton's Gang: do a horsebreaking job" or "dig here, the next map is inside".
 - A marker goes away by itself when you really have the thing:
   - **Treasure:** when you dig it up. The ones you dug up before installing the mod are left out too.
   - **Stranger:** when you finish the first part. After that the game itself shows you where to go.
@@ -82,7 +83,7 @@ The settings are in `MapMarkers.ini`, next to `RDR.exe`. Close the game, open th
 | `ControllerFilter` | 1 = clicking both sticks changes the filter, 0 = it doesn't |
 | `KeyFilter`, `KeyFound`, `KeyUndo` | The keys, as Windows key codes (120 = F9, 121 = F10, 122 = F11) |
 | `MinimapRange` | How close you have to be, in metres, before a marker also shows on the minimap |
-| `HideLocked` | 1 = hide what you haven't unlocked yet (Strangers, outfit pieces, wanted posters and the hideouts in Mexico), 0 = show it all |
+| `HideLocked` | 1 = hide what you haven't unlocked yet (treasures without their map, Strangers, outfit pieces, wanted posters and the hideouts in Mexico), 0 = show it all |
 
 ## Uninstall
 
@@ -98,6 +99,9 @@ Clicking the sticks may also trigger the game's normal stick actions. Use F9 on 
 
 **Why don't I see all the Strangers and outfit pieces?**
 The game only offers them as the story goes on, and so does the mod. Set `HideLocked=0` in `MapMarkers.ini` to see everything.
+
+**Why is there no treasure on my map?**
+You don't have a treasure map yet. The first one comes from a chance meeting on the road: help a treasure hunter who is being robbed. That can happen in different places, so it can't be marked. After that, every chest holds the next map.
 
 **Are all outfit pieces on the map?**
 The ones with a fixed place are. Some pieces come from bounties, from gang attacks on the road, from hideouts or from Stranger missions. Expert Hunter, Savvy Merchant and other outfits that you earn by doing things have no place to mark.
