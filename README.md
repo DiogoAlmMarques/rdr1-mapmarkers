@@ -14,6 +14,10 @@ For single player, made for the Steam version of the game. Works in the normal g
 
 Adds icons to the game's own map and minimap.
 
+![The map around Armadillo with the markers on it](images/map-armadillo.jpg)
+
+*Gold chest: treasure. Red skull: gang hideout. Blue question mark: Stranger. Green shirt: outfit piece. The other icons are the game's own. This is a real screenshot, cropped and brightened. The colours are in the next version; in 0.9 the icons are white.*
+
 | | Normal game | Undead Nightmare |
 |---|---|---|
 | Treasures | 9 | 5 |
