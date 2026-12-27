@@ -47,7 +47,7 @@ Loots bodies and picks plants while you ride, without pressing anything.
 
 - Ride past a body or a plant and the mod asks the game to take it for you.
 - The game may not allow that from the saddle. Then stop next to it: your character hops off, uses the game's own looting, and gets back on.
-- It never hops off while a weapon is drawn or during a fight.
+- It does nothing while a weapon is drawn or during a fight.
 - The game itself hands out the loot, so you get what you would normally get.
 - It works on people and the undead, not on animals.
 
@@ -124,7 +124,7 @@ The game only offers them as the story goes on, and so does the mod. Set `HideLo
 The ones with a fixed place are. Some pieces come from bounties, from gang attacks on the road, from hideouts or from Stranger missions. Expert Hunter, Savvy Merchant and other outfits that you earn by doing things have no place to mark.
 
 **When does a gang hideout marker go away?**
-After you have spent about three minutes inside the hideout. You can also clear it yourself with F10.
+After you have spent about three minutes inside the hideout. You can also clear it yourself with F10. A hideout may be quiet until the story mission that opens it.
 
 **Nothing got looted when I rode past.**
 Check that HorseLoot is switched on (F7) and stop next to the body or plant with your weapon put away. If it still does nothing, please report it with the `HorseLoot.log` file: this is the part that needs testing most.
