@@ -4,9 +4,9 @@
 
 **A free mod for Red Dead Redemption 1 on PC that puts treasures, hideouts, Strangers, outfit pieces and places on your map.**
 
-> **Beta, version 0.9.8.** Being tested in the game right now.
+> **Beta, version 0.9.9.** Being tested in the game right now.
 > - **Seen working in the normal game:** the markers, their colours, the view when zoomed all the way out, the controller filter, and the extra page in the map's filter list.
-> - **New and not confirmed yet:** places and hideouts that go away by themselves, the "more below" hint in the filter list, and the shorter legend.
+> - **New and not confirmed yet:** treasures, places and hideouts you already did being left out, the "more below" hint in the filter list, and the shorter legend.
 > - **Not tested yet:** Undead Nightmare.
 >
 > Back up your saves, and please report what you find.
@@ -38,14 +38,14 @@ Adds icons to the game's own map and minimap.
 - **It looks at your own game.** Strangers and outfit pieces you already have are left out, and the ones you haven't unlocked yet stay hidden until the game offers them.
 - **Every marker says what to do there** when you point at it on the map, such as "Walton's Gang: do a horsebreaking job" or "dig here once you have treasure map 4".
 - A marker goes away by itself when you really have the thing:
-  - **Treasure:** when you dig it up.
+  - **Treasure:** when you dig it up. In the normal game, the ones you dug up before installing the mod are left out too.
   - **Stranger:** when you finish the first part. After that the game itself shows you where to go.
   - **Outfit piece:** when you have every piece from that place.
   - **Wanted poster:** when the board is empty. It comes back later.
   - **Place:** when the game counts it as discovered. Places you found before installing the mod are left out too. Towns in Undead Nightmare go away when you get there.
   - **Gang hideout:** while the game counts it as cleared. It comes back when the gang does.
 - Graveyards in Undead Nightmare stay until you clear the marker.
-- A treasure you dug up before installing the mod still shows. Clear it once with F10.
+- In Undead Nightmare, a treasure you dug up before installing the mod still shows. Clear it once with F10.
 - You can also clear the nearest marker by hand, and bring it back.
 
 ## Install

@@ -48,6 +48,7 @@ static const Piece kPieces[] = {
     { "Pacific Union Railroad Camp", 9, 2, "US Army: win at arm wrestling" },
     { "Blackwater", 9, 4, "US Army: beat everyone at poker" }, { "Blackwater", 9, 16, "US Army: do a nightwatch job" }, { "Blackwater", 9, 32, "US Army: buy it from the tailor, after the end of the story" },
 };
+static bool g_HaveStats = false;           // the game's own count of each treasure was found
 static std::set<std::string> g_Found; static std::vector<std::string> g_Order;
 static std::atomic<int> g_Mask{ 63 };      // one bit per kind of marker, 1 = shown
 static bool g_ClearVisited = true; static int g_Filter = 0; static bool g_Undead = false; static float g_HudRange = 250; static int g_Shown = -1; static bool g_HideLocked = true; static int g_Group = 7;
@@ -83,6 +84,7 @@ static float Radius(Kind k) { return k == Treasure ? 200.0f : k == Stranger ? 12
 static bool Reached(Marker& m, Actor me, float d, uint64_t dt) {
     if (d > Radius(m.kind)) { m.inside = 0; m.hold = false; return false; }
     if (m.hold) return false;
+    if (m.kind == Treasure && !m.undead && g_HaveStats) return false;                          // the game itself counts these
     if (m.kind == Treasure) {
         if (!Using(me)) { m.inside = 0; return false; }
         std::string n = Low(ObjName(OBJECT::GET_OBJECT_FROM_GRINGO(ENTITY::GET_CURRENT_GRINGO(me))));
@@ -205,6 +207,15 @@ static void FindRegions(Actor me) {
 static void UpdateRegion(Marker& m) {
     int f = 0; if (!g_ClearVisited || m.region < 0 || !Peek(g_Regions + m.region * 8ull, &f)) return;
     SetState(m, (f & (m.kind == Place ? 4096 : 2048)) != 0, m.open);
+}
+// Treasures: the game keeps one counter for each, numbers 587 to 595 of its 696 statistics.
+static void UpdateTreasure(Marker& m) {
+    if (m.undead || !g_Vars) return;
+    int n = atoi(m.name + 9), size = 0; float v = -1; uintptr_t at = g_Vars + 54086 * 4ull;
+    if (n < 1 || n > 9 || !Peek(at, &size) || size != 696 || !Peek(at + 8 + (586 + n) * 8ull, &v) || !(v >= 0 && v < 1000)) return;
+    if (!g_HaveStats) { g_HaveStats = true; Log("treasure counters found"); }
+    if (!m.seen) Log("  %s: %s", m.name, v >= 1 ? "already dug up" : "not dug up yet");
+    SetState(m, v >= 1, true);
 }
 // Mexico and West Elizabeth count as open once the game offers, or you have finished, any of their Stranger missions.
 static bool RegionOpen(bool mexico) {
@@ -345,7 +356,7 @@ static void Tick() {
         if (!Open(m)) { Drop(m); continue; }
         if (!live) m.seen = false;                                                        // still loading: take the state as it is, without a message
         float d = std::hypot(p.x - m.x, p.z - m.z);
-        if (m.kind == Stranger) UpdateStranger(m); else if (m.kind == Outfit) UpdateOutfit(m, d); else if (m.kind == Poster) UpdatePoster(m, d, live);
+        if (m.kind == Treasure) UpdateTreasure(m); else if (m.kind == Stranger) UpdateStranger(m); else if (m.kind == Outfit) UpdateOutfit(m, d); else if (m.kind == Poster) UpdatePoster(m, d, live);
         else if (!m.undead) { if (m.kind == Hideout && InMexico(m.name)) m.open = RegionOpen(true); if (m.kind == Hideout || m.kind == Place) UpdateRegion(m); }
         if (live && Reached(m, me, d, dt)) { Clear(m, "reached"); continue; }                     // counts even while the marker is filtered out
         if (!Avail(m)) { Drop(m); continue; }
@@ -438,7 +449,7 @@ static void Script() {
     g_Name = "MapMarkers"; g_Mask = Cfg("Shown", 63) & 63; g_ClearVisited = Cfg("ClearVisited", 1) != 0; g_HudRange = (float)Cfg("MinimapRange", 250); g_HideLocked = Cfg("HideLocked", 1) != 0; g_Group = Cfg("MapGroup", 0) & 7;
     int kF = Cfg("KeyFilter", VK_F9), kC = Cfg("KeyFound", VK_F10), kU = Cfg("KeyUndo", VK_F11), pad = Cfg("ControllerFilter", 1);
     std::ifstream f(File(".found.txt")); for (std::string s; std::getline(f, s);) if (s.size() > 3 && g_Found.insert(s).second) g_Order.push_back(s);
-    Log("--- MapMarkers 0.9.8 started, %d already found", (int)g_Order.size());
+    Log("--- MapMarkers 0.9.9 started, %d already found", (int)g_Order.size());
     g_PadTick = MenuTick; g_WhileHeld = FilterOnMap; g_HeldKey = kF;
     for (uint64_t next = 0, beat = GetTickCount64();;) {
         uint64_t t0 = GetTickCount64(); if (t0 - beat > 1500) Log("scripts were held back for %.1f s (paused %d)", (t0 - beat) / 1000.0, CORE::IS_GAME_PAUSED()); beat = t0; g_Beat = t0;
