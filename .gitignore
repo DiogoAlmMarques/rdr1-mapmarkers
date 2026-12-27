@@ -1,0 +1,34 @@
+# Build output
+.vs/
+bin/
+obj/
+build/
+out/
+x64/
+Debug/
+Release/
+*.red
+*.dll
+*.exe
+*.obj
+*.lib
+*.exp
+*.pdb
+*.ilk
+*.idb
+*.tlog
+*.recipe
+*.user
+*.suo
+
+# Logs, crash dumps and saves
+*.log
+*.dmp
+*.sav
+
+# Files the system makes
+Thumbs.db
+desktop.ini
+.DS_Store
+
+sdk/
