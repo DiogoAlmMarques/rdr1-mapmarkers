@@ -411,11 +411,11 @@ static void NextFilter() { StepFilter(); Say(std::string("Map markers: ") + kFil
 // switches from a copy, so ours never touch the game's icons. All addresses are checked first; in another game version there is no second page.
 static struct {
     bool ready = false, ours = false; volatile unsigned char *sw = nullptr, *copy = nullptr; volatile int *row = nullptr, *rows = nullptr;
-    const char** names = nullptr; const char* theirs[7] = {}; const char* mine[7] = {}; int last = 0; char* legend = nullptr; std::string more; const char* moreKey = nullptr;
+    const char** names = nullptr; const char* theirs[7] = {}; const char* mine[7] = {}; int last = 0; char* legend = nullptr; volatile unsigned char* open = nullptr;
 } g_Menu;
 static const char* RowText(int i) {
-    static const char* const t[2][7] = { { "Treasures", "Gang hideouts", "Stranger missions", "Named places", "Outfit pieces", "Wanted posters", "All markers (more below)" },
-                                         { "Treasures", "Graveyards", "Stranger missions", "Towns", "-", "Missing person posters", "All markers (more below)" } };
+    static const char* const t[2][7] = { { "Treasures", "Gang hideouts", "Stranger missions", "Named places", "Outfit pieces", "Wanted posters", "All map markers" },
+                                         { "Treasures", "Graveyards", "Stranger missions", "Towns", "-", "Missing person posters", "All map markers" } };
     return t[g_Undead][i];
 }
 static bool Same(const void* p, const void* q, size_t n) { __try { return !memcmp(p, q, n); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
@@ -439,20 +439,24 @@ static void OpenMenu() {
     for (int i = 0; i < 7; i++) g.copy[i] = g.sw[i];
     char* q = (char*)((uintptr_t)(code + 4) & ~(uintptr_t)7); uint64_t v = *(uint64_t*)q; int to = (int)(copy - b) - 1; memcpy((char*)&v + (code + 4 - q), &to, 4);      // these four bytes lie inside one aligned block of eight
     if (!Patch(q, v)) { Log("filter list: could not change the game"); return; }
-    { g.more = "Stranger (more below)"; int k = TakeSlot(g.more, 30); if (k) { g.moreKey = kSlots[k - 1].key; g.theirs[6] = g.moreKey; g.names[6] = g.moreKey; } }
-    Log("filter list: last row is '%s'", g.moreKey ? g.more.c_str() : "unchanged"); *g.rows = 8; g.last = *g.row; g.ready = true; Log("filter list: extra page ready");
+    g.open = (unsigned char*)b + 0x2AC5160; *g.rows = 8; g.last = *g.row; g.ready = true; Log("filter list: extra page ready");
 }
-static void KeepMenuTexts() { if (g_Menu.moreKey && !SameText(TryGetText(g_Menu.moreKey), g_Menu.more.c_str())) PutText(g_Menu.moreKey, g_Menu.more.c_str()); if (g_Menu.ready) for (int i = 0; i < 7; i++) if (!SameText(TryGetText(g_Menu.mine[i]), RowText(i))) PutText(g_Menu.mine[i], RowText(i)); }
+static void KeepMenuTexts() { if (g_Menu.ready) for (int i = 0; i < 7; i++) if (!SameText(TryGetText(g_Menu.mine[i]), RowText(i))) PutText(g_Menu.mine[i], RowText(i)); }
 static void ShowSwitches() { auto& g = g_Menu; for (int i = 0; i < 6; i++) g.sw[i] = g_Mask >> i & 1; g.sw[6] = g_Mask != 0; }
 static void PaintNow(const char* why) { int ok = 0, bad = 0; for (Marker& m : g_Markers) if (m.blip != -1) (Paint(m) ? ok : bad)++; Log("%s: shown %d, %d icons done, %d failed", why, g_Mask.load(), ok, bad); }
 static bool LegendOpen(char* p) { __try { char* o = *(char**)p; return o && o[0xC5B8] == 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+// An arrow that shows there is another page: under the last row on the game's page, above the first row on ours. Made of thin bars, because it needs no picture file.
+static void Arrow(bool down) {
+    const float x = 0.831f, y = down ? 0.441f : 0.066f, w = 0.017f, h = 0.0165f; const int n = 12;
+    for (int i = 0; i < n; i++) { float part = (i + 0.5f) / n; RH_DrawRect(x, y - h / 2 + h * part, w * (down ? 1 - part : part), h / n * 1.25f, 225, 222, 212, 255); }
+}
 static void MenuTick(bool held) {                                                                 // on the pad thread, every few milliseconds
     auto& g = g_Menu; if (!g.ready) return;
     bool leg = LegendOpen(g.legend); if (leg != g_Legend) {                                       // in the legend: one line per kind instead of one per marker
         g_Legend = leg; int n = 0; for (Marker& m : g_Markers) if (m.blip != -1) { int s = g_SlotOf[&m - &g_Markers[0]], k = g_KindSlot[(int)m.kind], use = leg && k ? k : s ? s : k; if (use && SetName(m.blip, kSlots[use - 1].key)) n++; }
         Log("legend %s, %d names switched", leg ? "open" : "closed", n);
     }
-    int row = *g.row;
+    int row = *g.row; g_PadFast = *g.open == 1; if (g_PadFast) Arrow(!g.ours);
     if (row == 7) {                                                                               // moved past an end: other page
         bool down = g.last != 0; g.ours = !g.ours;
         if (g.ours) { for (int i = 0; i < 7; i++) { g.copy[i] = g.sw[i]; g.names[i] = g.mine[i]; } ShowSwitches(); }
@@ -471,7 +475,7 @@ static void Script() {
     g_Name = "MapMarkers"; g_Mask = Cfg("Shown", 63) & 63; g_ClearVisited = Cfg("ClearVisited", 1) != 0; g_HudRange = (float)Cfg("MinimapRange", 250); g_HideLocked = Cfg("HideLocked", 1) != 0; g_Group = Cfg("MapGroup", 0) & 7;
     int kF = Cfg("KeyFilter", VK_F9), kC = Cfg("KeyFound", VK_F10), kU = Cfg("KeyUndo", VK_F11), pad = Cfg("ControllerFilter", 1);
     std::ifstream f(File(".found.txt")); for (std::string s; std::getline(f, s);) if (s.size() > 3 && g_Found.insert(s).second) g_Order.push_back(s);
-    Log("--- MapMarkers 0.9.12 started, %d already found", (int)g_Order.size());
+    Log("--- MapMarkers 0.9.13 started, %d already found", (int)g_Order.size());
     g_PadTick = MenuTick; g_WhileHeld = FilterOnMap; g_HeldKey = kF;
     for (uint64_t next = 0, beat = GetTickCount64();;) {
         uint64_t t0 = GetTickCount64(); if (t0 - beat > 1500) Log("scripts were held back for %.1f s (paused %d)", (t0 - beat) / 1000.0, CORE::IS_GAME_PAUSED()); beat = t0; g_Beat = t0;

@@ -35,13 +35,15 @@ static std::string Low(std::string s) { for (char& c : s) c = (char)tolower((uns
 struct PadState { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; };
 // A small thread of its own watches the controller, so a press also counts while the game holds scripts back (map or menu open).
 static std::atomic<int> g_Pad{ 0 }; static std::atomic<bool> g_PadSeen{ false }; static std::atomic<uint64_t> g_NativeDown{ 0 };
+static std::atomic<bool> g_PadFast{ false };          // look more often, for things that are drawn from this thread
 static std::atomic<uint64_t> g_Beat{ 0 }; static std::atomic<int> g_HeldKey{ 0 }; static void (*g_WhileHeld)() = nullptr, (*g_PadTick)(bool held) = nullptr;   // called by the pad thread when the map is open and scripts stand still
 static bool Held(uint64_t now) { uint64_t b = g_Beat.load(); return g_WhileHeld && b && now > b + 500; }
 static DWORD WINAPI PadThread(LPVOID) {
     using Fn = DWORD(WINAPI*)(DWORD, PadState*);
     HMODULE lib = LoadLibraryA("xinput1_4.dll"); Fn get = lib ? (Fn)GetProcAddress(lib, "XInputGetState") : nullptr;
     uint64_t since = 0, check[4] = {}, lastDown = 0; bool held = false, keyWas = false;
-    for (;; Sleep(g_PadTick ? 4 : 10)) {
+    using Period = UINT(WINAPI*)(UINT); HMODULE mm = g_PadTick ? LoadLibraryA("winmm.dll") : nullptr; Period begin = mm ? (Period)GetProcAddress(mm, "timeBeginPeriod") : nullptr; if (begin) begin(1);   // short sleeps are otherwise rounded up
+    for (;; Sleep(g_PadFast ? 2 : g_PadTick ? 4 : 10)) {
         uint64_t now = GetTickCount64(); if (g_PadTick) g_PadTick(Held(now)); bool down = now - g_NativeDown.load() < 60;
         for (DWORD i = 0; get && i < 4; i++) {
             if (now < check[i]) continue;

@@ -4,9 +4,9 @@
 
 **A free mod for Red Dead Redemption 1 on PC that puts treasures, hideouts, Strangers, outfit pieces and places on your map.**
 
-> **Beta, version 0.9.12.** Being tested in the game right now.
+> **Beta, version 0.9.13.** Being tested in the game right now.
 > - **Seen working in the normal game:** the markers, their colours, the view when zoomed all the way out, the controller filter, and the extra page in the map's filter list.
-> - **New and not confirmed yet:** treasures, places and hideouts you already did being left out, the "more below" hint in the filter list, and the shorter legend.
+> - **New and not confirmed yet:** treasures, places and hideouts you already did being left out, showing only the treasure you have the map for, and the arrow in the filter list.
 > - **Not tested yet:** Undead Nightmare. It now follows your progress the same way the normal game does, but nobody has tried it in the game.
 >
 > Back up your saves, and please report what you find.
@@ -68,7 +68,7 @@ Then start the game as usual.
 | Clear the nearest marker | F10 | - |
 | Bring back the last cleared marker | F11 | - |
 
-**The filter list:** open the map, show the filter, and move past the last row, the one that says "more below". A second page opens with treasures, hideouts, Strangers, places, outfit pieces, wanted posters and a switch for all of them. Move past either end to go back. The mod only adds this page to the version of the game it knows, and leaves the list alone otherwise.
+**The filter list:** open the map, show the filter, and move past the last row, where the arrow is. A second page opens with treasures, hideouts, Strangers, places, outfit pieces, wanted posters and a switch for all of them. Move past either end to go back. The mod only adds this page to the version of the game it knows, and leaves the list alone otherwise.
 
 **The filter steps** go in this order: everything, treasures, hideouts, Strangers, places, outfit pieces, wanted posters, off.
 
