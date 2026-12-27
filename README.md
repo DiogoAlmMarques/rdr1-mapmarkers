@@ -16,8 +16,6 @@ Use both, or just the one you want. Each works alone. They are for single player
 
 Adds icons to the game's own map and minimap.
 
-![Illustration of the four marker types and the order of the filter steps](images/markers.png)
-
 | | Normal game | Undead Nightmare |
 |---|---|---|
 | Treasures | 9 | 5 |
