@@ -126,7 +126,7 @@ Open an issue on this page. Say what you were doing and attach `MapMarkers.log`,
 
 ## See also
 
-[HorseLoot](https://github.com/DiogoAlmMarques/rdr1-horseloot): the other mod in this pair. They work well together, and each works alone.
+[AutoLoot](https://github.com/DiogoAlmMarques/rdr1-autoloot): the other mod in this pair. They work well together, and each works alone.
 
 ## Build from source
 

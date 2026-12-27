@@ -1,4 +1,4 @@
-// Shared helpers for MapMarkers and HorseLoot.
+// Shared helpers for MapMarkers and AutoLoot.
 #pragma once
 #include <pch.h>
 #include <atomic>
