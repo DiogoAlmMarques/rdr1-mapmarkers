@@ -217,10 +217,10 @@ static void UpdateRegion(Marker& m) {
     int f = 0; if (!g_ClearVisited || m.region < 0) return;
     if (m.undead && m.kind == Hideout) { if (!Peek(g_Vars + 21684 * 4ull + 8 + m.region * 56ull + 12, &f) || f < 0 || f > 100000) return; }
     else { if (!Peek(g_Regions + m.region * 8ull, &f)) return; f &= m.kind == Hideout ? 2048 : m.undead ? 0x10000000 : 4096; }
-    if (m.undead && !m.seen) Log("  %s: %s", m.name, f ? "done" : "to do");
+    if (m.undead && m.told != 1 + (uint64_t)(f != 0)) { m.told = 1 + (uint64_t)(f != 0); Log("  %s: %s", m.name, f ? "done" : "to do"); }
     SetState(m, f != 0, m.open);
 }
-// Treasures: the game keeps one counter for each, numbers 587 to 595 of its 696 statistics.
+// Treasures: they are dug up in order, and number 357 of the game's 696 statistics is how many you have. The game itself uses it to take the finished ones away.
 static void UpdateTreasure(Marker& m) {
     if (!g_Vars) return;
     int n = atoi(m.name + 9), size = 0; float v = -1; uintptr_t at = g_Vars + 54086 * 4ull;
@@ -228,9 +228,10 @@ static void UpdateTreasure(Marker& m) {
         int rank = -1; at = g_Vars + 77932 * 4ull;
         if (n < 1 || n > 5 || !Peek(at, &size) || size != 4 || !Peek(at + 8 + 3 * 144 + 8, &rank) || rank < 0 || rank > 10) return;
         v = rank >= n ? 1.0f : 0.0f;
-    } else if (n < 1 || n > 9 || !Peek(at, &size) || size != 696 || !Peek(at + 8 + (586 + n) * 8ull, &v) || !(v >= 0 && v < 1000)) return;
-    if (!g_HaveStats) { g_HaveStats = true; Log("treasure counters found"); }
-    if (!m.seen) Log("  %s: %s", m.name, v >= 1 ? "already dug up" : "not dug up yet");
+    } else if (n < 1 || n > 9 || !Peek(at, &size) || size != 696 || !Peek(at + 8 + 357 * 8ull, &v) || !(v >= 0 && v < 100)) return;
+    else v = v >= n ? 1.0f : 0.0f;
+    if (!g_HaveStats) { g_HaveStats = true; Log("treasure count found"); }
+    if (m.told != 1 + (uint64_t)(v >= 1)) { m.told = 1 + (uint64_t)(v >= 1); Log("  %s: %s", m.name, v >= 1 ? "dug up" : "not dug up yet"); }
     SetState(m, v >= 1, true);
 }
 // Mexico and West Elizabeth count as open once the game offers, or you have finished, any of their Stranger missions.
@@ -434,7 +435,7 @@ static void OpenMenu() {
     for (int i = 0; i < 7; i++) g.copy[i] = g.sw[i];
     char* q = (char*)((uintptr_t)(code + 4) & ~(uintptr_t)7); uint64_t v = *(uint64_t*)q; int to = (int)(copy - b) - 1; memcpy((char*)&v + (code + 4 - q), &to, 4);      // these four bytes lie inside one aligned block of eight
     if (!Patch(q, v)) { Log("filter list: could not change the game"); return; }
-    const char* t = TryGetText(g.theirs[6]); if (t && *t && strlen(t) < 30) { g.more = std::string(t) + " (more below)"; int k = TakeSlot(g.more, 30); if (k) { g.moreKey = kSlots[k - 1].key; g.theirs[6] = g.moreKey; g.names[6] = g.moreKey; } }
+    { g.more = "Stranger (more below)"; int k = TakeSlot(g.more, 30); if (k) { g.moreKey = kSlots[k - 1].key; g.theirs[6] = g.moreKey; g.names[6] = g.moreKey; } }
     Log("filter list: last row is '%s'", g.moreKey ? g.more.c_str() : "unchanged"); *g.rows = 8; g.last = *g.row; g.ready = true; Log("filter list: extra page ready");
 }
 static void KeepMenuTexts() { if (g_Menu.moreKey && !SameText(TryGetText(g_Menu.moreKey), g_Menu.more.c_str())) PutText(g_Menu.moreKey, g_Menu.more.c_str()); if (g_Menu.ready) for (int i = 0; i < 7; i++) if (!SameText(TryGetText(g_Menu.mine[i]), RowText(i))) PutText(g_Menu.mine[i], RowText(i)); }
@@ -466,7 +467,7 @@ static void Script() {
     g_Name = "MapMarkers"; g_Mask = Cfg("Shown", 63) & 63; g_ClearVisited = Cfg("ClearVisited", 1) != 0; g_HudRange = (float)Cfg("MinimapRange", 250); g_HideLocked = Cfg("HideLocked", 1) != 0; g_Group = Cfg("MapGroup", 0) & 7;
     int kF = Cfg("KeyFilter", VK_F9), kC = Cfg("KeyFound", VK_F10), kU = Cfg("KeyUndo", VK_F11), pad = Cfg("ControllerFilter", 1);
     std::ifstream f(File(".found.txt")); for (std::string s; std::getline(f, s);) if (s.size() > 3 && g_Found.insert(s).second) g_Order.push_back(s);
-    Log("--- MapMarkers 0.9.10 started, %d already found", (int)g_Order.size());
+    Log("--- MapMarkers 0.9.11 started, %d already found", (int)g_Order.size());
     g_PadTick = MenuTick; g_WhileHeld = FilterOnMap; g_HeldKey = kF;
     for (uint64_t next = 0, beat = GetTickCount64();;) {
         uint64_t t0 = GetTickCount64(); if (t0 - beat > 1500) Log("scripts were held back for %.1f s (paused %d)", (t0 - beat) / 1000.0, CORE::IS_GAME_PAUSED()); beat = t0; g_Beat = t0;

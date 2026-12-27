@@ -4,7 +4,7 @@
 
 **A free mod for Red Dead Redemption 1 on PC that puts treasures, hideouts, Strangers, outfit pieces and places on your map.**
 
-> **Beta, version 0.9.10.** Being tested in the game right now.
+> **Beta, version 0.9.11.** Being tested in the game right now.
 > - **Seen working in the normal game:** the markers, their colours, the view when zoomed all the way out, the controller filter, and the extra page in the map's filter list.
 > - **New and not confirmed yet:** treasures, places and hideouts you already did being left out, the "more below" hint in the filter list, and the shorter legend.
 > - **Not tested yet:** Undead Nightmare. It now follows your progress the same way the normal game does, but nobody has tried it in the game.
