@@ -156,3 +156,5 @@
     { true, Place, "Torquemada", 420.0f, 3370.0f },
     { true, Place, "Twin Rocks", -2436.0f, 2150.0f },
     { true, Place, "Agave Viejo", -1521.0f, 3870.0f },
+    { true, Poster, "Fort Mercer", -2651.9f, 3424.9f },
+    { true, Poster, "El Presidio", -717.9f, 3293.8f },

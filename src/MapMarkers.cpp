@@ -22,7 +22,7 @@ static Marker g_Markers[] = {
 static const int kOff = 7;
 static const char* kFilters[2][8] = {
     { "Everything", "Treasures only", "Gang hideouts only", "Stranger missions only", "Named places only", "Outfit pieces only", "Wanted posters only", "Markers off" },
-    { "Everything", "Treasures only", "Graveyards only", "Stranger missions only", "Towns only", "", "", "Markers off" } };
+    { "Everything", "Treasures only", "Graveyards only", "Stranger missions only", "Towns only", "", "Missing person posters only", "Markers off" } };
 
 // Outfit pieces that have a fixed place. The numbers are the game's own: outfit, and the bit it sets once you have that piece.
 // Pieces from bounties, gang attacks, hideouts and Stranger missions are not listed here.
@@ -62,7 +62,7 @@ static Look Style(const Marker& m) {
         case Hideout:  return { 0.95f, 0.22f, 0.16f, 1.00f, m.undead ? "Graveyard" : "Gang hideout" };     // red
         case Stranger: return { 0.25f, 0.75f, 1.00f, 1.00f, "Stranger mission" };                                  // light blue
         case Outfit:   return { 0.40f, 0.90f, 0.35f, 1.00f, "Outfit piece" };                              // green
-        case Poster:   return { 0.85f, 0.45f, 0.95f, 1.00f, "Wanted poster" };                             // pink
+        case Poster:   return { 0.85f, 0.45f, 0.95f, 1.00f, m.undead ? "Missing person poster" : "Wanted poster" };                             // pink
         default:       return { 1.00f, 0.55f, 0.15f, 0.60f, m.undead ? "Town" : "Place to discover" };                 // small orange dot
     }
 }
@@ -84,7 +84,7 @@ static float Radius(Kind k) { return k == Treasure ? 200.0f : k == Stranger ? 12
 static bool Reached(Marker& m, Actor me, float d, uint64_t dt) {
     if (d > Radius(m.kind)) { m.inside = 0; m.hold = false; return false; }
     if (m.hold) return false;
-    if (m.kind == Treasure && !m.undead && g_HaveStats) return false;                          // the game itself counts these
+    if (m.kind == Treasure && g_HaveStats) return false;                          // the game itself counts these
     if (m.kind == Treasure) {
         if (!Using(me)) { m.inside = 0; return false; }
         std::string n = Low(ObjName(OBJECT::GET_OBJECT_FROM_GRINGO(ENTITY::GET_CURRENT_GRINGO(me))));
@@ -187,32 +187,48 @@ static void FindFits(Actor me) {
     if (g_Fits) for (int i = 2; i < 10; i++) { int got = 0, st = 0; Peek(FitAt(i) + 4, &got); Peek(FitAt(i) + 8, &st); Log("  outfit %d: pieces %d, status %d", i, got, st); }
     else if (!told) { told = true; Log("outfit list not recognised, so all outfit markers stay until cleared by hand"); }
 }
-// The game's own list of places: a set of switches each (4096 = discovered, 2048 = the gang there is gone for now), and a three-letter name.
+// The game's own list of places: a set of switches each (4096 = discovered, 2048 = the gang there is gone for now, 0x10000000 = town discovered in Undead Nightmare), and a three-letter name.
 struct Region { const char *name, *code; };
-static const Region kRegions[] = { { "Aurora Basin", "aur" }, { "The Old Bacchus Place", "bac" }, { "Barranca", "bar" }, { "Riley's Charge", "bat" }, { "Bearclaw Camp", "bcc" }, { "Benedict Pass", "bep" }, { "Brittlebush Trawl", "brb" }, { "Broken Tree", "brk" }, { "Butter Bridge", "but" }, { "Campo Mirada", "mir" }, { "Coot's Chapel", "coo" }, { "Critchley's Ranch", "cri" }, { "Cueva Seca", "cue" }, { "Del Lobo Rock", "dlr" }, { "Dixon Crossing", "dix" }, { "Greenhollow", "grn" }, { "Hamlin's Passing", "ham" }, { "The Hanging Rock", "han" }, { "Hendidura Grande", "hnd" }, { "Laguna Borrego", "lag" }, { "Lake Don Julio", "ldj" }, { "Montana Ford", "mtf" }, { "Mason's Bridge", "msb" }, { "Mercer Station", "mcr" }, { "Mescalero", "mes" }, { "Odd Fellow's Rest", "odd" }, { "Plata Grande", "plt" }, { "Pleasance House", "ple" }, { "Primera Quebrada", "pri" }, { "Puerto Cuchillo", "pch" }, { "Rancho Polvo", "rnp" }, { "Rio del Toro", "tro" }, { "Roca de Madera", "roc" }, { "The Scratching Post", "scr" }, { "Sepulcro", "sep" }, { "Sidewinder Gulch", "sid" }, { "Silent Stead", "sil" }, { "Solomon's Folly", "sol" }, { "Stillwater Creek", "stl" }, { "Tanner's Reach", "tnr" }, { "Tanner's Span", "tns" }, { "Two Crows", "tcr" }, { "Venter's Place", "ven" }, { "Warthington Ranch", "war" }, { "Wreck of the Serendipity", "ser" }, { "Nekoti Rock", "nek" }, { "Agave Viejo", "agv" }, { "Ojo del Diablo", "dia" }, { "Crooked Toes", "crk" }, { "Ramita de la Baya", "ram" }, { "Frontera Bridge", "frb" }, { "Beecher's Hope", "beh" }, { "Fort Mercer", "fom" }, { "Gaptooth Breach", "gap" }, { "Pike's Basin", "pik" }, { "Twin Rocks", "twr" }, { "Tumbleweed", "tum" }, { "Nosalida", "nos" }, { "Tesoro Azul", "tes" } };
+static const Region kRegions[] = { { "Aurora Basin", "aur" }, { "The Old Bacchus Place", "bac" }, { "Barranca", "bar" }, { "Riley's Charge", "bat" }, { "Bearclaw Camp", "bcc" }, { "Benedict Pass", "bep" }, { "Brittlebush Trawl", "brb" }, { "Broken Tree", "brk" }, { "Butter Bridge", "but" }, { "Campo Mirada", "mir" }, { "Coot's Chapel", "coo" }, { "Critchley's Ranch", "cri" }, { "Cueva Seca", "cue" }, { "Del Lobo Rock", "dlr" }, { "Dixon Crossing", "dix" }, { "Greenhollow", "grn" }, { "Hamlin's Passing", "ham" }, { "The Hanging Rock", "han" }, { "Hendidura Grande", "hnd" }, { "Laguna Borrego", "lag" }, { "Lake Don Julio", "ldj" }, { "Montana Ford", "mtf" }, { "Mason's Bridge", "msb" }, { "Mercer Station", "mcr" }, { "Mescalero", "mes" }, { "Odd Fellow's Rest", "odd" }, { "Plata Grande", "plt" }, { "Pleasance House", "ple" }, { "Primera Quebrada", "pri" }, { "Puerto Cuchillo", "pch" }, { "Rancho Polvo", "rnp" }, { "Rio del Toro", "tro" }, { "Roca de Madera", "roc" }, { "The Scratching Post", "scr" }, { "Sepulcro", "sep" }, { "Sidewinder Gulch", "sid" }, { "Silent Stead", "sil" }, { "Solomon's Folly", "sol" }, { "Stillwater Creek", "stl" }, { "Tanner's Reach", "tnr" }, { "Tanner's Span", "tns" }, { "Two Crows", "tcr" }, { "Venter's Place", "ven" }, { "Warthington Ranch", "war" }, { "Wreck of the Serendipity", "ser" }, { "Nekoti Rock", "nek" }, { "Agave Viejo", "agv" }, { "Ojo del Diablo", "dia" }, { "Crooked Toes", "crk" }, { "Ramita de la Baya", "ram" }, { "Frontera Bridge", "frb" }, { "Beecher's Hope", "beh" }, { "Fort Mercer", "fom" }, { "Gaptooth Breach", "gap" }, { "Pike's Basin", "pik" }, { "Twin Rocks", "twr" }, { "Tumbleweed", "tum" }, { "Nosalida", "nos" }, { "Tesoro Azul", "tes" }, { "Armadillo", "arm" }, { "Blackwater", "blk" }, { "Casa Madrugada", "cas" }, { "Chuparosa", "chu" }, { "Cochinay", "coc" }, { "El Matadero", "emt" }, { "El Presidio", "fod" }, { "Escalera", "esc" }, { "Las Hermanas", "lsh" }, { "MacFarlane's Ranch", "hen" }, { "Manzanita Post", "mtp" }, { "Pacific Union Railroad Camp", "pur" }, { "Plainview", "pln" }, { "Rathskeller Fork", "rat" }, { "Ridgewood Farm", "rwf" }, { "Thieves' Landing", "thi" }, { "Torquemada", "tor" } };
 static uintptr_t g_Regions = 0;
+// Undead Nightmare: each graveyard has a number in the game's list of 275 jobs, and that job counts how often it was completed.
+static int Grave(const char* name) {
+    static const char* const k[] = { "Blackwater", "Coot's Chapel", "Sepulcro", "Tumbleweed", "Odd Fellow's Rest" }; int size = 0, no[5] = {};
+    if (!Peek(g_Vars + 21684 * 4ull, &size) || size != 275 || !Peek(g_Vars + 46948 * 4ull, &no)) return -2;
+    for (int i = 0; i < 5; i++) { if (no[i] < 1 || no[i] >= 275) return -2; for (int j = 0; j < i; j++) if (no[i] == no[j]) return -2; }
+    for (int i = 0; i < 5; i++) if (!strncmp(name, k[i], strlen(k[i]))) return no[i];
+    return -2;
+}
 static void FindRegions(Actor me) {
     static uint64_t next = 0; uint64_t now = GetTickCount64(); if (now < next || !FindVars(me)) return; next = now + 1000;
-    if (g_Regions) { bool all = true; for (Marker& m : g_Markers) if (!m.undead && (m.kind == Place || m.kind == Hideout) && m.region == -1) all = false; if (all) return; }
+    if (g_Regions) { bool all = true; for (Marker& m : g_Markers) if (m.undead == g_Undead && (m.kind == Place || m.kind == Hideout) && m.region == -1) all = false; if (all) return; }
     static bool told = false; uintptr_t sw = g_Vars + 43791 * 4ull, list = g_Vars + 44085 * 4ull; int a = 0, b = 0; char x[4] = {};
     if (!Peek(sw, &a) || !Peek(list, &b) || a != 146 || b != 146 || !Peek(list + 8 + 5 * 72 + 32, &x) || strncmp(x, "cho", 3)) { if (!told) { told = true; Log("list of places not recognised"); } return; }
     g_Regions = sw + 8; int found = 0;
     for (Marker& m : g_Markers) {
-        if (m.undead || (m.kind != Place && m.kind != Hideout)) continue;
+        if (m.undead != g_Undead || (m.kind != Place && m.kind != Hideout)) continue;
+        if (m.undead && m.kind == Hideout) { m.region = Grave(m.name); if (m.region >= 0) found++; else Log("no graveyard found for '%s'", m.name); continue; }
         m.region = -2; for (const Region& q : kRegions) if (!strcmp(q.name, m.name)) for (int i = 0; i < 146; i++) { char c[4] = {}; if (Peek(list + 8 + i * 72ull + 32, &c) && !strncmp(c, q.code, 4)) { m.region = i; found++; break; } }
         if (m.region < 0) Log("no place found for '%s'", m.name);
     }
     Log("list of places found: %d matched", found);
 }
 static void UpdateRegion(Marker& m) {
-    int f = 0; if (!g_ClearVisited || m.region < 0 || !Peek(g_Regions + m.region * 8ull, &f)) return;
-    SetState(m, (f & (m.kind == Place ? 4096 : 2048)) != 0, m.open);
+    int f = 0; if (!g_ClearVisited || m.region < 0) return;
+    if (m.undead && m.kind == Hideout) { if (!Peek(g_Vars + 21684 * 4ull + 8 + m.region * 56ull + 12, &f) || f < 0 || f > 100000) return; }
+    else { if (!Peek(g_Regions + m.region * 8ull, &f)) return; f &= m.kind == Hideout ? 2048 : m.undead ? 0x10000000 : 4096; }
+    if (m.undead && !m.seen) Log("  %s: %s", m.name, f ? "done" : "to do");
+    SetState(m, f != 0, m.open);
 }
 // Treasures: the game keeps one counter for each, numbers 587 to 595 of its 696 statistics.
 static void UpdateTreasure(Marker& m) {
-    if (m.undead || !g_Vars) return;
+    if (!g_Vars) return;
     int n = atoi(m.name + 9), size = 0; float v = -1; uintptr_t at = g_Vars + 54086 * 4ull;
-    if (n < 1 || n > 9 || !Peek(at, &size) || size != 696 || !Peek(at + 8 + (586 + n) * 8ull, &v) || !(v >= 0 && v < 1000)) return;
+    if (m.undead) {                                                                                // Undead Nightmare counts them as levels of its fourth challenge: 0 to 4, and 10 once all five are done
+        int rank = -1; at = g_Vars + 77932 * 4ull;
+        if (n < 1 || n > 5 || !Peek(at, &size) || size != 4 || !Peek(at + 8 + 3 * 144 + 8, &rank) || rank < 0 || rank > 10) return;
+        v = rank >= n ? 1.0f : 0.0f;
+    } else if (n < 1 || n > 9 || !Peek(at, &size) || size != 696 || !Peek(at + 8 + (586 + n) * 8ull, &v) || !(v >= 0 && v < 1000)) return;
     if (!g_HaveStats) { g_HaveStats = true; Log("treasure counters found"); }
     if (!m.seen) Log("  %s: %s", m.name, v >= 1 ? "already dug up" : "not dug up yet");
     SetState(m, v >= 1, true);
@@ -254,6 +270,7 @@ static void UpdatePoster(Marker& m, float d, bool live) {
         m.open = found > 0; m.told = found ? 0 : now;
     }
     bool region = InMexico(m.name) ? RegionOpen(true) : InWestElizabeth(m.name) ? RegionOpen(false) : true;
+    if (m.undead) for (const Marker& q : g_Markers) if (q.undead && q.kind == Stranger && !strcmp(q.name, "Missing Souls") && q.seen && !q.open && !q.done) region = false;
     if (!region) m.open = false;
 }
 static void UpdateOutfit(Marker& m, float d) {
@@ -312,8 +329,8 @@ static std::string Label(const Marker& m) {                                     
         case Hideout:  return m.undead ? n + ": burn the coffins" : "Gang hideout, " + n + ": clear out the gang";
         case Stranger: return "Stranger, " + n + ": talk to them";
         case Outfit:   return m.label.empty() ? "Outfit piece: " + n : m.label;
-        case Poster:   return "Wanted poster, " + n + ": take it for a bounty";
-        default:       return m.undead ? n : n + (Bounty(m.name) ? ": bounty targets hide here" : ": discover it for 100%");
+        case Poster:   return m.undead ? "Missing person poster, " + n + ": take it and find them" : "Wanted poster, " + n + ": take it for a bounty";
+        default:       return m.undead ? n + ": discover this town" : n + (Bounty(m.name) ? ": bounty targets hide here" : ": discover it for 100%");
     }
 }
 static const char* RowText(int i);
@@ -346,18 +363,18 @@ static void Tick() {
     bool live = Playing(me) && !CORE::IS_GAME_PAUSED() && STREAM::STREAMING_IS_WORLD_LOADED();         // markers are drawn right away, but visits only count while really playing
     static bool known = false; bool u = Undead();
     if (!known || u != g_Undead) {
-        for (Marker& m : g_Markers) { Drop(m); m.inside = 0; m.task = -1; m.open = true; m.done = false; m.seen = false; }
-        g_Undead = u; g_Shown = -1; known = true; g_HaveTasks = false; FindVars(me); Log("mode: %s (flags %d)", u ? "Undead Nightmare" : "normal", GameFlags());
+        for (Marker& m : g_Markers) { Drop(m); m.inside = 0; m.task = -1; m.open = true; m.done = false; m.seen = false; m.region = -1; }
+        g_HaveStats = false; g_Undead = u; g_Shown = -1; known = true; g_HaveTasks = false; FindVars(me); Log("mode: %s (flags %d)", u ? "Undead Nightmare" : "normal", GameFlags());
     }
     Vector3 p = ACTOR::GET_POSITION(me); int shown = 0, failed = 0;
-    if (live) Snap(p); FindTasks(me); if (!g_Undead) { FindFits(me); FindRegions(me); }
+    if (live) Snap(p); FindTasks(me); if (!g_Undead) FindFits(me); FindRegions(me);
     g_JustDone.clear(); g_Undone = 0;
     for (Marker& m : g_Markers) {
         if (!Open(m)) { Drop(m); continue; }
         if (!live) m.seen = false;                                                        // still loading: take the state as it is, without a message
         float d = std::hypot(p.x - m.x, p.z - m.z);
         if (m.kind == Treasure) UpdateTreasure(m); else if (m.kind == Stranger) UpdateStranger(m); else if (m.kind == Outfit) UpdateOutfit(m, d); else if (m.kind == Poster) UpdatePoster(m, d, live);
-        else if (!m.undead) { if (m.kind == Hideout && InMexico(m.name)) m.open = RegionOpen(true); if (m.kind == Hideout || m.kind == Place) UpdateRegion(m); }
+        else { if (!m.undead && m.kind == Hideout && InMexico(m.name)) m.open = RegionOpen(true); if (m.kind == Hideout || m.kind == Place) UpdateRegion(m); }
         if (live && Reached(m, me, d, dt)) { Clear(m, "reached"); continue; }                     // counts even while the marker is filtered out
         if (!Avail(m)) { Drop(m); continue; }
         bool hud = d < (m.hud ? g_HudRange + 20 : g_HudRange);
@@ -379,7 +396,7 @@ static void Tick() {
 
 static void SetMask(int m) { g_Mask = m & 63; CfgSet("Shown", m & 63); }
 static void StepFilter() {
-    g_Filter = (g_Filter + 1) % 8; if (g_Undead && (g_Filter == 5 || g_Filter == 6)) g_Filter = kOff;
+    g_Filter = (g_Filter + 1) % 8; if (g_Undead && g_Filter == 5) g_Filter = 6;
     SetMask(g_Filter == 0 ? 63 : g_Filter == kOff ? 0 : 1 << (g_Filter - 1));
 }
 static void NextFilter() { StepFilter(); Say(std::string("Map markers: ") + kFilters[g_Undead][g_Filter]); }
@@ -393,7 +410,7 @@ static struct {
 } g_Menu;
 static const char* RowText(int i) {
     static const char* const t[2][7] = { { "Treasures", "Gang hideouts", "Stranger missions", "Named places", "Outfit pieces", "Wanted posters", "All markers (more below)" },
-                                         { "Treasures", "Graveyards", "Stranger missions", "Towns", "-", "-", "All markers (more below)" } };
+                                         { "Treasures", "Graveyards", "Stranger missions", "Towns", "-", "Missing person posters", "All markers (more below)" } };
     return t[g_Undead][i];
 }
 static bool Same(const void* p, const void* q, size_t n) { __try { return !memcmp(p, q, n); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
@@ -449,7 +466,7 @@ static void Script() {
     g_Name = "MapMarkers"; g_Mask = Cfg("Shown", 63) & 63; g_ClearVisited = Cfg("ClearVisited", 1) != 0; g_HudRange = (float)Cfg("MinimapRange", 250); g_HideLocked = Cfg("HideLocked", 1) != 0; g_Group = Cfg("MapGroup", 0) & 7;
     int kF = Cfg("KeyFilter", VK_F9), kC = Cfg("KeyFound", VK_F10), kU = Cfg("KeyUndo", VK_F11), pad = Cfg("ControllerFilter", 1);
     std::ifstream f(File(".found.txt")); for (std::string s; std::getline(f, s);) if (s.size() > 3 && g_Found.insert(s).second) g_Order.push_back(s);
-    Log("--- MapMarkers 0.9.9 started, %d already found", (int)g_Order.size());
+    Log("--- MapMarkers 0.9.10 started, %d already found", (int)g_Order.size());
     g_PadTick = MenuTick; g_WhileHeld = FilterOnMap; g_HeldKey = kF;
     for (uint64_t next = 0, beat = GetTickCount64();;) {
         uint64_t t0 = GetTickCount64(); if (t0 - beat > 1500) Log("scripts were held back for %.1f s (paused %d)", (t0 - beat) / 1000.0, CORE::IS_GAME_PAUSED()); beat = t0; g_Beat = t0;
